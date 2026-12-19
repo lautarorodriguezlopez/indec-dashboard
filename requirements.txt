@@ -1,4 +1,4 @@
-pyindec==0.1.0
+pyindec==0.2.1
 duckdb>=1.2
 pandas>=2.2
 pyarrow>=17
