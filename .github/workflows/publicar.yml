@@ -67,3 +67,27 @@ jobs:
       - id: reintento
         if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
+
+      # Comprueba desde afuera que lo publicado es esta versión y que los archivos clave responden
+      - name: Verificar el sitio publicado
+        env:
+          URL: ${{ steps.deploy.outputs.page_url || steps.reintento.outputs.page_url }}
+        run: |
+          build=$(grep -o 'name="build" content="[0-9]*"' site/index.html | grep -o '[0-9]\{8,14\}')
+          echo "Versión esperada: $build · $URL"
+          for i in $(seq 1 12); do
+            visto=$(curl -fsS "${URL}?v=$build" | grep -o 'name="build" content="[0-9]*"' | grep -o '[0-9]\{8,14\}' || true)
+            [ "$visto" = "$build" ] && break
+            sleep 10
+          done
+          [ "$visto" = "$build" ] || { echo "::error::el sitio publicado muestra la versión '$visto' y se esperaba '$build'"; exit 1; }
+          curl -fsS "${URL}?v=$build" | grep -q "<title>Pizarra" || { echo "::error::la portada no tiene el título esperado"; exit 1; }
+          for f in app.js styles.css data/tableros.json data/catalogo.json data/mas.json data/bcra.json data/explorador.json \
+                   vendor/explorador.js vendor/duckdb/duckdb-eh.wasm datos/explorador.duckdb og.png manifest.webmanifest; do
+            codigo=$(curl -s -o /dev/null -w "%{http_code}" -I "${URL}${f}?v=$build")
+            echo "$codigo $f"
+            [ "$codigo" = "200" ] || { echo "::error::$f respondió $codigo"; exit 1; }
+          done
+          curl -fsS "${URL}data/tableros.json?v=$build" | python3 -c "import json,sys; t=json.load(sys.stdin); d=t['destacados']; print('destacados:', [(x['clave'], x['periodo']) for x in d]); assert len(d) >= 4 and len(t['semaforo']) >= 6"
+          curl -fsS "${URL}data/catalogo.json?v=$build" | python3 -c "import json,sys; c=json.load(sys.stdin); x=c['series_extra']; print('servicios', c['servicios_ok'], '/', c['servicios_total'], '· series', x['series_ok'], '/', x['series_total'], '· atrasadas', x['atrasadas'], '· planillas', sum(1 for s in x['series'] if s.get('fuente') == 'planilla INDEC'))"
+

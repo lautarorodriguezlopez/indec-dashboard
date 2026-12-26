@@ -83,4 +83,5 @@ if problemas:
         print(f"::error::{p}")
     sys.exit(1)
 
-print(f"Todo OK: {estado['servicios_ok']} de {estado['servicios_total']} servicios y todas las series al día.")
+detalle = "todas las series al día" if not avisos else f"{len(avisos)} serie(s) atrasada(s) en su fuente (ver avisos)"
+print(f"Todo OK: {estado['servicios_ok']} de {estado['servicios_total']} servicios; {detalle}.")
