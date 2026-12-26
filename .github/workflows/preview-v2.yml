@@ -17,9 +17,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rastrear
         run: |
-          python3 tools/rastrear_indec.py > l.json
+          echo '{}' > l.json
           mkdir -p "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p"
-          for f in sh_capacidad_12_26.xls series_eti_via_aerea.xlsx serie_turismo_receptivo_emisivo.xlsx sh_issp_12_26.xls sh_centros_compras_12_26.xls sh_cc_12_26.xls sh_mayoristas_12_26.xls sh_supermercados_12_26.xls; do
+          for f in serie_autoservicios_mayoristas.xlsx sh_compras_11_26.xls sh_compras_12_26.xls sh_issp_2026.xls serie_issp.xlsx; do
             curl -sS -A "indec-dashboard/1.0" -o "$f" "https://www.indec.gob.ar/ftp/cuadros/economia/$f" || true
             case "$(head -c 4 "$f" | xxd -p)" in 504b0304|d0cf11e0) echo "OK $f";; *) echo "NO $f"; rm -f "$f";; esac
           done
