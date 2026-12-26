@@ -18,10 +18,10 @@ jobs:
       - name: Rastrear
         run: |
           python3 tools/rastrear_indec.py > l.json
-          mkdir p && cd p
-          for f in sh_capacidad_12_26.xls series_eti_via_aerea.xlsx serie_turismo_receptivo_emisivo.xlsx sh_issp_12_26.xls sh_centros_compras_12_26.xls sh_shoppings_12_26.xls; do
+          mkdir -p "$RUNNER_TEMP/p" && cd "$RUNNER_TEMP/p"
+          for f in sh_capacidad_12_26.xls series_eti_via_aerea.xlsx serie_turismo_receptivo_emisivo.xlsx sh_issp_12_26.xls sh_centros_compras_12_26.xls sh_cc_12_26.xls sh_mayoristas_12_26.xls sh_supermercados_12_26.xls; do
             curl -sS -A "indec-dashboard/1.0" -o "$f" "https://www.indec.gob.ar/ftp/cuadros/economia/$f" || true
             case "$(head -c 4 "$f" | xxd -p)" in 504b0304|d0cf11e0) echo "OK $f";; *) echo "NO $f"; rm -f "$f";; esac
           done
-          cd .. && tar czf d.tgz l.json p
+          cp "$GITHUB_WORKSPACE/l.json" . && tar czf ../d.tgz . && cd ..
           echo "<<<RAST"; base64 -w 20000 d.tgz; echo "RAST>>>"
