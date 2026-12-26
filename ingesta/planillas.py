@@ -1,6 +1,8 @@
-"""Ingesta de series del INDEC que solo se publican en planillas (xls/xlsx) del
-sitio oficial: ocupación hotelera, permisos de edificación, confianza empresarial
-(Encuesta de Tendencia de Negocios), balanza de pagos y deuda externa.
+"""Ingesta de series que el INDEC publica en planillas (xls/xlsx) de su sitio:
+ocupación hotelera, permisos de edificación, confianza empresarial, balanza de
+pagos y deuda externa (solo existen ahí), y consumo, capacidad instalada,
+turismo y servicios públicos (en datos.gob.ar llegan con 1 a 3 meses de atraso;
+esas series quedan allá como respaldo por si una planilla cambia de formato).
 
 Seguridad (OWASP A08/A10, API10 "consumo inseguro de APIs"):
 - Lista blanca fija de archivos: no sigue links ni rastrea páginas.
@@ -152,6 +154,97 @@ def archivo_bdp() -> str:
     raise RuntimeError("no encontré el informe de balanza de pagos de los últimos 6 trimestres")
 
 
+MESES_LARGOS = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
+                "septiembre": 9, "setiembre": 9, "octubre": 10, "noviembre": 11, "diciembre": 12}
+
+
+def col_anio_titulo(df: pd.DataFrame, encabezado: str) -> pd.Series:
+    """Filas «Año 2016» seguidas de un mes por fila; la columna se busca por su encabezado."""
+    col = None
+    for i in range(min(8, len(df))):
+        for j, v in enumerate(df.iloc[i]):
+            if " ".join(str(v).split()).lower().startswith(encabezado.lower()):
+                col = j
+                break
+        if col is not None:
+            break
+    if col is None:
+        raise RuntimeError(f"no encontré la columna «{encabezado}»")
+    out, anio = {}, None
+    for _, r in df.iterrows():
+        t = str(r.iloc[0]).strip().lower().rstrip("*").strip()
+        m = re.match(r"^año (\d{4})$", t)
+        if m:
+            anio = int(m.group(1))
+            continue
+        v = num(r.iloc[col])
+        if anio and t in MESES_LARGOS and v is not None:
+            out[pd.Timestamp(anio, MESES_LARGOS[t], 1)] = v
+    return pd.Series(out, dtype="float64").sort_index()
+
+
+def col_titulo(df: pd.DataFrame, encabezado: str, n: int = 1) -> int:
+    """Índice de la n-ésima columna cuyo encabezado (primeras 8 filas) empieza con el texto dado."""
+    vistos = 0
+    for j in range(1, df.shape[1]):  # la columna 0 lleva el título del cuadro y los períodos
+        for i in range(min(8, len(df))):
+            if " ".join(str(df.iat[i, j]).split()).lower().startswith(encabezado.lower()):
+                vistos += 1
+                if vistos == n:
+                    return j
+                break
+    raise RuntimeError(f"no encontré la columna «{encabezado}»")
+
+
+def existe(nombre: str) -> bool:
+    try:
+        req = urllib.request.Request(BASE + nombre, headers={**HEADERS, "Range": "bytes=0-7"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.read(8).startswith(FIRMAS[Path(nombre).suffix.lower()])
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def archivo_mensual(patron: str, atras: int = 6):
+    """Planillas que llevan el mes de publicación en el nombre (sh_capacidad_12_26.xls)."""
+    def buscar() -> str:
+        a, m = HOY.year, HOY.month
+        for _ in range(atras):
+            nombre = patron.format(mm=f"{m:02d}", aa=f"{a % 100:02d}")
+            if existe(nombre):
+                return nombre
+            m -= 1
+            if m == 0:
+                a, m = a - 1, 12
+        raise RuntimeError(f"no encontré {patron} en los últimos {atras} meses")
+    return buscar
+
+
+def archivo_anual(patron: str):
+    """Planillas con el año en el nombre (sh_issp_2026.xls)."""
+    def buscar() -> str:
+        for a in (HOY.year, HOY.year - 1):
+            if existe(patron.format(aaaa=a)):
+                return patron.format(aaaa=a)
+        raise RuntimeError(f"no encontré {patron}")
+    return buscar
+
+
+def _super(d, titulo, n=1):
+    h = hoja(d, "Cuadro 4.")
+    return col_fecha(h, 0, col_titulo(h, titulo, n))
+
+
+def _indice(d, nombre_hoja, bloque):
+    """Índice de ventas a precios constantes: bloque 1 = serie original, 2 = desestacionalizada."""
+    h = hoja(d, nombre_hoja)
+    return col_fecha(h, 0, col_titulo(h, "Índice de ventas tot", bloque))
+
+
+def _miles(s: pd.Series) -> pd.Series:
+    return s / 1000
+
+
 # Cada planilla: archivo y lista de (clave, grupo, nombre, unidad, frecuencia, extractor)
 PLANILLAS = [
     {"archivo": "serie_eoh_pernoctaciones.xlsx", "series": [
@@ -175,6 +268,48 @@ PLANILLAS = [
     {"archivo": "serie_etn_im.xlsx", "series": [
         ("ice_industria", "Expectativas", "Confianza empresarial: industria manufacturera", "Saldo %", "M",
          lambda d: col_fecha(hoja(d, "Cuadro 1."), 0, 1)),
+    ]},
+    {"archivo": "serie_supermercados.xlsx", "series": [
+        ("super_desest", "Consumo", "Supermercados: ventas a precios constantes (desestacionalizada)", "Índice 2017=100", "M",
+         lambda d: _indice(d, "Cuadro 1", 2)),
+        ("super", "Consumo", "Supermercados: ventas a precios constantes (serie original)", "Índice 2017=100", "M",
+         lambda d: _indice(d, "Cuadro 1", 1)),
+        ("pago_efectivo", "Consumo", "Supermercados: ventas en efectivo", "Miles de pesos", "M", lambda d: _super(d, "Efectivo")),
+        ("pago_debito", "Consumo", "Supermercados: ventas con tarjeta de débito", "Miles de pesos", "M", lambda d: _super(d, "Tarjetas de débito")),
+        ("pago_credito", "Consumo", "Supermercados: ventas con tarjeta de crédito", "Miles de pesos", "M", lambda d: _super(d, "Tarjetas de crédito")),
+        ("pago_otros", "Consumo", "Supermercados: ventas con otros medios de pago", "Miles de pesos", "M", lambda d: _super(d, "Otros medios")),
+        ("canal_online", "Consumo", "Supermercados: ventas por canales online", "Miles de pesos", "M", lambda d: _super(d, "Canales online")),
+        ("canal_salon", "Consumo", "Supermercados: ventas en salón", "Miles de pesos", "M", lambda d: _super(d, "Salón de ventas")),
+    ]},
+    {"archivo": "serie_autoservicios_mayoristas.xlsx", "series": [
+        ("mayoristas_desest", "Consumo", "Autoservicios mayoristas: ventas a precios constantes (desestacionalizada)", "Índice 2017=100", "M",
+         lambda d: _indice(d, "Cuadro 1.", 2)),
+    ]},
+    {"archivo": archivo_mensual("sh_compras_{mm}_{aa}.xls"), "series": [
+        ("shoppings_desest", "Consumo", "Centros de compras: ventas a precios constantes (desestacionalizada)", "Índice 2017=100", "M",
+         lambda d: _indice(d, "CuadroWEB_1", 2)),
+    ]},
+    {"archivo": archivo_mensual("sh_capacidad_{mm}_{aa}.xls"), "series": [
+        ("ucii", "Industria", "Uso de la capacidad instalada: nivel general", "Porcentaje", "M",
+         lambda d: col_anio_titulo(hoja(d, 0), "Nivel general")),
+        ("ucii_autos", "Industria", "Uso de la capacidad instalada: industria automotriz", "Porcentaje", "M",
+         lambda d: col_anio_titulo(hoja(d, 0), "Industria automotriz")),
+        ("ucii_metales", "Industria", "Uso de la capacidad instalada: industrias metálicas básicas", "Porcentaje", "M",
+         lambda d: col_anio_titulo(hoja(d, 0), "Industrias metálicas")),
+        ("ucii_textil", "Industria", "Uso de la capacidad instalada: productos textiles", "Porcentaje", "M",
+         lambda d: col_anio_titulo(hoja(d, 0), "Productos textiles")),
+        ("ucii_quimicos", "Industria", "Uso de la capacidad instalada: sustancias y productos químicos", "Porcentaje", "M",
+         lambda d: col_anio_titulo(hoja(d, 0), "Sustancias")),
+    ]},
+    {"archivo": "serie_turismo_receptivo_emisivo.xlsx", "series": [
+        ("tur_receptivo", "Turismo", "Turistas no residentes que llegan al país (todas las vías)", "Miles de turistas", "M",
+         lambda d: _miles(col_fecha(hoja(d, 0), 0, col_titulo(hoja(d, 0), "Turismo receptivo")))),
+        ("tur_emisivo", "Turismo", "Turistas residentes que viajan al exterior (todas las vías)", "Miles de turistas", "M",
+         lambda d: _miles(col_fecha(hoja(d, 0), 0, col_titulo(hoja(d, 0), "Turismo emisivo")))),
+    ]},
+    {"archivo": archivo_anual("sh_issp_{aaaa}.xls"), "series": [
+        ("issp", "Servicios públicos", "Servicios públicos: nivel general (tendencia-ciclo)", "Índice 2004=100", "M",
+         lambda d: col_fecha(hoja(d, "1"), 0, col_titulo(hoja(d, "1"), "Índice serie tendenc"))),
     ]},
     {"archivo": archivo_bdp, "series": [
         ("bdp_cc", "Sector externo", "Cuenta corriente", "Millones de USD", "T",

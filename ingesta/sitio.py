@@ -464,10 +464,16 @@ def explorador(estado: dict) -> None:
 
 def _extra() -> pd.DataFrame | None:
     """series_extra (datos.gob.ar) + planillas del INDEC, en un solo DataFrame."""
-    partes = [pd.read_parquet(DIR / f) for f in ("series_extra.parquet", "planillas.parquet") if (DIR / f).exists()]
+    partes = {f: pd.read_parquet(DIR / f) for f in ("series_extra.parquet", "planillas.parquet") if (DIR / f).exists()}
     if not partes:
         return None
-    df = pd.concat(partes, ignore_index=True)
+    # Si una serie está en las dos fuentes, manda la planilla del INDEC (más nueva);
+    # la de datos.gob.ar queda de respaldo para cuando la planilla no se pudo leer.
+    if len(partes) == 2:
+        en_planillas = set(partes["planillas.parquet"]["clave"].unique())
+        se = partes["series_extra.parquet"]
+        partes["series_extra.parquet"] = se[~se["clave"].isin(en_planillas)]
+    df = pd.concat(list(partes.values()), ignore_index=True)
     df["fecha"] = pd.to_datetime(df["fecha"])
     trimestral = df["frecuencia"] == "T"
     df["p"] = df["fecha"].dt.strftime("%Y-%m")
@@ -938,11 +944,15 @@ def main() -> None:
         if estado_series is None:
             estado_series = {"generado": ep["generado"], "fuente": ep["fuente"], "series_ok": 0, "series_total": 0,
                              "atrasadas": 0, "series": []}
+        # Las series de respaldo de datos.gob.ar no se muestran si la planilla tiene datos
+        con_datos = {x["clave"] for x in ep["series"] if x.get("ultimo")}
+        propias = [x for x in estado_series["series"] if not (x.get("respaldo") and x["clave"] in con_datos)]
+        todas = propias + ep["series"]
         estado_series = {**estado_series,
-                         "series_ok": estado_series["series_ok"] + ep["series_ok"],
-                         "series_total": estado_series["series_total"] + ep["series_total"],
-                         "atrasadas": _n(estado_series["atrasadas"]) + _n(ep["atrasadas"]),
-                         "series": estado_series["series"] + ep["series"]}
+                         "series_ok": sum(1 for x in todas if x.get("ok")),
+                         "series_total": len(todas),
+                         "atrasadas": sum(1 for x in todas if x.get("atrasada")),
+                         "series": todas}
     m = mas(estado_series)
     if m:
         (SALIDA / "mas.json").write_text(json.dumps(m, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

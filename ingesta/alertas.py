@@ -36,6 +36,10 @@ archivo_series = DIR / "estado_series.json"
 if archivo_series.exists():
     es = json.loads(archivo_series.read_text(encoding="utf-8"))
     for s in es["series"]:
+        if s.get("respaldo"):  # respaldo de una planilla del INDEC: si falla, solo se anota
+            if not s.get("ok"):
+                print(f"::notice::serie de respaldo {s['clave']} no respondió: {s.get('error')}")
+            continue
         if not s.get("ok"):
             problemas.append(f"serie {s['clave']} ({s['id']}): {s.get('error')}")
         elif s.get("atrasada"):
