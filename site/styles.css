@@ -1,5 +1,5 @@
 /*
- * Termómetro económico — estilo inspirado en Linear: oscuro por defecto, superficies
+ * Pizarra — estilo inspirado en Linear: oscuro por defecto, superficies
  * translúcidas, bordes finos, tipografía Inter y degradados sutiles.
  * Colores de series: paleta categórica validada (CVD y contraste) para cada
  * superficie. Sin estilos en línea (CSP: style-src 'self').
@@ -441,4 +441,43 @@ footer p { margin: 0 0 6px; }
 }
 @media (max-width: 760px) {
   .tabs { top: 0; border-radius: 0 0 12px 12px; border-top: 0; background: color-mix(in srgb, var(--page) 94%, transparent); }
+}
+
+/* ---------------------------------------------------------------- v2: accesibilidad, calculadora y acciones */
+.saltar {
+  position: absolute; left: 12px; top: -60px; z-index: 50; padding: 9px 14px; border-radius: 8px;
+  background: var(--series-1); color: #fff; font-weight: 600; transition: top .15s;
+}
+.saltar:focus { top: 12px; text-decoration: none; }
+.calc { margin-bottom: 16px; }
+.calc h3 { margin: 0; font-size: 15px; }
+.calc-fila { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; margin: 4px 0 12px; }
+.calc-fila label { display: flex; flex-direction: column; gap: 5px; color: var(--text-muted); font-size: 13px; }
+.calc input {
+  font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text-primary); width: 190px; max-width: 100%;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px;
+}
+.calc input:hover { border-color: var(--border-strong); }
+.calc input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.calc-res { margin: 0 0 6px; font-size: 16px; color: var(--text-secondary); text-wrap: pretty; }
+.calc-res b { white-space: nowrap; color: var(--text-primary); font-size: 22px; font-weight: 640; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.calc-res span { display: block; font-size: 13.5px; color: var(--text-muted); margin-top: 2px; }
+.fig-acc { display: flex; gap: 14px; margin-top: 8px; }
+.fig-acc button {
+  font: inherit; font-size: 13px; color: var(--text-muted); background: none; border: 0; padding: 2px 0; cursor: pointer;
+}
+.fig-acc button:hover { color: var(--text-primary); }
+.fig-acc button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.card.resaltada { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.card { scroll-margin-top: 84px; }
+@media (max-width: 760px) {
+  .calc-fila label { flex: 1 1 120px; }
+  .calc-fila label:first-child { flex-basis: 100%; }
+  .calc input, .calc select { width: 100%; }
+  .fig-acc { gap: 18px; }
+  .fig-acc button { padding: 6px 0; }
+}
+@media print {
+  .tabs, .barra-acc, .filtros, .saltos, .fig-acc, .saltar, #ex-arranque { display: none !important; }
+  .viz-root { color: #000; }
 }

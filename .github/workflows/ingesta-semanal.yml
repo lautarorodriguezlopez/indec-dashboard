@@ -1,13 +1,19 @@
-name: Ingesta INDEC
+name: Actualización diaria
 
-# De lunes a viernes a las 17:13 de Argentina (20:13 UTC). El INDEC publica
-# sus informes en días hábiles a las 16:00 y la API se actualiza minutos
-# después, así que cada dato nuevo aparece en el sitio el mismo día.
+# El INDEC publica sus informes en días hábiles a las 16:00 (hora argentina).
+# GitHub no garantiza la hora de las tareas programadas (en la práctica las
+# demora entre minutos y varias horas), así que hay tres pasadas por día hábil:
+#   17:13 (20:13 UTC)  la principal
+#   19:43 (22:43 UTC)  reintento, por si la primera se demoró o una fuente falló
+#   08:13 del día siguiente (11:13 UTC)  para lo que se publicó tarde
+# La ingesta es incremental: si no hay datos nuevos, una pasada tarda 2 o 3 minutos.
 # El minuto no es 00 para esquivar la congestión de GitHub a la hora en punto.
 # También se puede correr a mano desde Actions → Run workflow.
 on:
   schedule:
     - cron: "13 20 * * 1-5"
+    - cron: "43 22 * * 1-5"
+    - cron: "13 11 * * 2-6"
   workflow_dispatch:
     inputs:
       completa:
@@ -26,15 +32,18 @@ concurrency:
 env:
   RELEASE_TAG: datos
   GH_TOKEN: ${{ github.token }}
+  TZ: America/Argentina/Buenos_Aires
+  # Solo la pasada principal (o una corrida a mano) hace la pasada completa mensual y el resumen semanal
+  PRINCIPAL: ${{ (github.event_name != 'schedule' || github.event.schedule == '13 20 * * 1-5') && '1' || '0' }}
 
 jobs:
   ingesta:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -58,8 +67,9 @@ jobs:
           COMPLETA: ${{ inputs.completa }}
         run: |
           # Completa si se pidió a mano, si no hay datos previos o si es el primer lunes del mes
+          # (hora argentina; solo en la pasada principal, para no repetirla tres veces)
           if [ "$COMPLETA" = "true" ] || [ ! -f data/parquet/estado.json ] \
-             || { [ "$(date -u +%d)" -le 7 ] && [ "$(date -u +%u)" -eq 1 ]; }; then
+             || { [ "$PRINCIPAL" = "1" ] && [ "$(date +%d)" -le 7 ] && [ "$(date +%u)" -eq 1 ]; }; then
             echo "flag=--completa" >> "$GITHUB_OUTPUT"
           else
             echo "flag=" >> "$GITHUB_OUTPUT"
@@ -78,7 +88,7 @@ jobs:
         if: always()
         run: python ingesta/bcra.py
 
-      - name: Leer planillas del INDEC (hoteles, permisos, confianza, balanza de pagos, deuda)
+      - name: Leer planillas del INDEC (consumo, capacidad instalada, turismo, servicios públicos, permisos, confianza, balanza de pagos, deuda)
         if: always()
         run: python ingesta/planillas.py
 
@@ -91,7 +101,7 @@ jobs:
               --latest=false
           fi
           gh release upload "$RELEASE_TAG" data/parquet/* --clobber
-          gh release edit "$RELEASE_TAG" --notes "Datos del Catálogo API-INDEC en Parquet, actualizados cada día hábil a las 17:13 (hora argentina). Fuente: INDEC."
+          gh release edit "$RELEASE_TAG" --notes "Datos del Catálogo API-INDEC en Parquet, actualizados cada día hábil. Fuente: INDEC, BCRA y datos.gob.ar. Sitio: https://lautarorodriguezlopez.github.io/indec-dashboard/"
 
       # GitHub apaga las tareas programadas de un repo público tras 60 días sin commits.
       # Como la ingesta no hace commits (guarda en un release), se vuelve a habilitar

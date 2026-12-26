@@ -7,26 +7,54 @@ on:
 permissions:
   contents: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TZ: America/Argentina/Buenos_Aires
+
 jobs:
-  datos:
+  sitio:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt && pip list | grep -i -E "pandas|duckdb|pyarrow|certifi|pyindec"
       - run: gh release download datos -D data/parquet --clobber
       - run: python ingesta/series_tiempo.py
       - run: python ingesta/planillas.py
-      - run: python ingesta/alertas.py || true
+      - run: PRINCIPAL=0 python ingesta/alertas.py
       - run: python ingesta/sitio.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: |
+          npm ci --ignore-scripts
+          npm audit --omit=optional --audit-level=high
+          npm run build
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
       - name: Volcar
         run: |
-          cp data/parquet/estado_planillas.json data/parquet/estado_series.json site/data/
-          tar czf "$RUNNER_TEMP/d.tgz" site/data
+          ls -la site site/datos | head -40
+          tar czf "$RUNNER_TEMP/d.tgz" site/data site/index.html
           echo "<<<RAST"; base64 -w 20000 "$RUNNER_TEMP/d.tgz"; echo "RAST>>>"
+  pyindec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt && pip install pyindec==0.2.1
+      - run: gh release download datos -D data/parquet --clobber
+      - name: Probar pyindec 0.2.1
+        env:
+          INDEC_API_TOKEN: ${{ secrets.INDEC_API_TOKEN }}
+        run: python ingesta/ingestar.py --solo canasta_crianza emae pobreza && python -c "import json;d=json.load(open('data/parquet/estado.json'));print([(s['tabla'],s['ok'],s.get('filas'),s.get('ultimo_periodo'),s.get('error')) for s in d['servicios'] if s['tabla'] in ('canasta_crianza','emae','pobreza')])"
