@@ -6,12 +6,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; manifest-src 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="build" content="__BUILD__">
-  <title>Pizarra · La economía argentina en datos oficiales</title>
+  <title>RADARG · La economía argentina en datos oficiales</title>
   <meta name="description" content="Inflación, dólar, salarios, empleo, actividad y cuentas públicas de la Argentina con datos oficiales del INDEC, el BCRA y el Ministerio de Economía. Con calculadora de inflación. Se actualiza cada día hábil.">
   <link rel="canonical" href="https://lautarorodriguezlopez.github.io/indec-dashboard/">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Pizarra">
-  <meta property="og:title" content="Pizarra · La economía argentina en datos oficiales">
+  <meta property="og:site_name" content="RADARG">
+  <meta property="og:title" content="RADARG · La economía argentina en datos oficiales">
   <meta property="og:description" content="Inflación, dólar, salarios, empleo, actividad y cuentas públicas con datos del INDEC, el BCRA y Economía. Se actualiza cada día hábil.">
   <meta property="og:url" content="https://lautarorodriguezlopez.github.io/indec-dashboard/">
   <meta property="og:image" content="https://lautarorodriguezlopez.github.io/indec-dashboard/og.png">
@@ -21,9 +21,11 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <meta name="theme-color" content="#08090a">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%232a78d6%22/%3E%3Cpath d=%22M3 11l3-3 2 2 5-5%22 stroke=%22white%22 stroke-width=%221.6%22 fill=%22none%22/%3E%3C/svg%3E">
-  <link rel="preload" href="vendor/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#060a09">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22%3E%3Crect width=%2228%22 height=%2228%22 rx=%226%22 fill=%22%23060a09%22/%3E%3Ccircle cx=%2214%22 cy=%2214%22 r=%2210%22 fill=%22none%22 stroke=%22%234ade9b%22 stroke-width=%221.6%22/%3E%3Cpath d=%22M14 14L22.6 9%22 stroke=%22%234ade9b%22 stroke-width=%221.8%22/%3E%3Ccircle cx=%2217.5%22 cy=%2217.5%22 r=%222%22 fill=%22%234ade9b%22/%3E%3C/svg%3E">
+  <link rel="preload" href="vendor/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="vendor/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="vendor/anim.js?v=__BUILD__">
   <link rel="stylesheet" href="styles.css?v=__BUILD__">
   <meta name="color-scheme" content="dark light">
 </head>
@@ -31,9 +33,9 @@
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div class="viz-root">
     <header class="barra">
-      <a class="marca" href="#portada" data-ir="portada" aria-label="Pizarra, ir al resumen">
-        <svg class="logo" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect width="24" height="24" rx="7"/><path d="M5 16l4-4 3 3 7-7"/></svg>
-        <span><b>Pizarra</b><small>la economía argentina en datos</small></span>
+      <a class="marca" href="#portada" data-ir="portada" aria-label="RADARG, ir al resumen">
+        <svg class="logo" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="12.2"/><circle cx="14" cy="14" r="7"/><path class="haz" d="M14 14 L14 1.8 A12.2 12.2 0 0 1 24.6 8 Z"/><path d="M14 14 L24.6 8"/><circle class="eco" cx="18.4" cy="17.6" r="1.7"/></svg>
+        <span><b>RAD<i>ARG</i></b><small>la economía argentina en datos</small></span>
       </a>
       <div class="barra-acc">
         <a class="icono" href="https://github.com/lautarorodriguezlopez/indec-dashboard" rel="noopener noreferrer" aria-label="Código en GitHub">
@@ -57,13 +59,16 @@
       <!-- ============================================================ RESUMEN -->
       <section id="portada" class="panel" role="tabpanel" aria-labelledby="tab-portada">
         <div class="hero">
-          <p class="badge"><span class="punto" aria-hidden="true"></span><span id="actualizado">Datos oficiales · se actualiza cada día hábil</span></p>
-          <h1>La economía argentina, en datos oficiales</h1>
-          <p class="sub">Precios, ingresos, actividad, dólar y cuentas públicas en un solo lugar, con los números que publican el INDEC, el BCRA y el Ministerio de Economía. Sin registro, sin publicidad y con el código abierto.</p>
-          <div class="hero-acc">
-            <button type="button" class="boton primario" data-ir="precios/c-calc">Calculadora de inflación</button>
-            <button type="button" class="boton" data-ir="datos">Explorar y bajar los datos</button>
+          <div class="hero-txt">
+            <p class="badge"><span class="punto" aria-hidden="true"></span><span id="actualizado">Datos oficiales · se actualiza cada día hábil</span></p>
+            <h1>La economía argentina, <span>en datos oficiales</span></h1>
+            <p class="sub">Precios, ingresos, actividad, dólar y cuentas públicas en una sola pantalla, con los números que publican el INDEC, el BCRA y el Ministerio de Economía. Sin registro, sin publicidad y con el código abierto.</p>
+            <div class="hero-acc">
+              <button type="button" class="boton primario" data-ir="precios/c-calc">Calculadora de inflación</button>
+              <button type="button" class="boton" data-ir="datos">Explorar y bajar los datos</button>
+            </div>
           </div>
+          <figure class="radar" id="radar" aria-label="Radar de los indicadores del semáforo"></figure>
           <ul class="hero-datos" id="hero-datos" aria-label="El tablero en números"></ul>
         </div>
 
@@ -277,11 +282,12 @@
       <p>Fuentes: <a href="https://api.indec.gob.ar/" rel="noopener noreferrer">INDEC</a> (Catálogo API-INDEC y planillas),
       <a href="https://www.bcra.gob.ar/en/central-bank-api-catalog/" rel="noopener noreferrer">BCRA</a>,
       <a href="https://datos.gob.ar/" rel="noopener noreferrer">datos.gob.ar</a> (Ministerio de Economía, Secretaría de Trabajo y Secretaría de Seguridad Social).</p>
-      <p>Pizarra es un sitio independiente, sin relación con esos organismos. Código abierto (licencia MIT) en
+      <p>RADARG es un sitio independiente, sin relación con esos organismos. Código abierto (licencia MIT) en
       <a href="https://github.com/lautarorodriguezlopez/indec-dashboard" rel="noopener noreferrer">GitHub</a>.</p>
     </footer>
     <div id="tooltip" class="tooltip" role="status" hidden></div>
   </div>
   <script src="app.js?v=__BUILD__"></script>
+  <script type="module" src="vendor/anim.js?v=__BUILD__"></script>
 </body>
 </html>

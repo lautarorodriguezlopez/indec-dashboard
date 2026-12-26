@@ -1,4 +1,4 @@
-/* Pizarra — la economía argentina en datos oficiales. Gráficos hechos a mano en SVG, sin dependencias.
+/* RADARG — la economía argentina en datos oficiales. Gráficos hechos a mano en SVG, sin dependencias.
  * Seguridad: todo texto que viene de los datos pasa por esc() antes de ir a innerHTML;
  * sin estilos en línea (CSP style-src 'self'); solo se piden archivos del mismo sitio. */
 (() => {
@@ -8,6 +8,18 @@
   const COL = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
   const NS = "http://www.w3.org/2000/svg";
   const tip = document.getElementById("tooltip");
+  // Animaciones (vendor/anim.js, anime.js): son un agregado. Si la persona pidió menos movimiento
+  // no se cargan estados ocultos; si el módulo tarda o falla, a los 2 segundos se muestra todo igual.
+  const CON_MOVIMIENTO = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (CON_MOVIMIENTO) {
+    document.documentElement.classList.add("esperando-anim");
+    setTimeout(() => document.documentElement.classList.remove("esperando-anim"), 2000);
+  }
+  let animarProximo = true;
+  const avisarAnim = (tab) => {
+    if (animarProximo) document.dispatchEvent(new CustomEvent("radarg:panel", { detail: { tab } }));
+    animarProximo = true;
+  };
   const BUILD = document.querySelector('meta[name="build"]')?.content || "";
   const Q = /^\d{8,14}$/.test(BUILD) ? `?v=${BUILD}` : ""; // misma versión para código y datos
   const TABS = ["portada", "precios", "ingresos", "actividad", "dinero", "cuentas", "datos"];
@@ -159,11 +171,11 @@
     const boton = (texto) => { const b = document.createElement("button"); b.type = "button"; b.textContent = texto; caja.appendChild(b); return b; };
     const csv = boton("Descargar CSV"), comp = boton("Compartir");
     const avisar = (b, texto) => { const antes = b.textContent; b.textContent = texto; setTimeout(() => { b.textContent = antes; }, 1800); };
-    csv.addEventListener("click", () => bajarCSV(`pizarra-${fig.id.slice(2)}.csv`, filasFn()));
+    csv.addEventListener("click", () => bajarCSV(`radarg-${fig.id.slice(2)}.csv`, filasFn()));
     comp.addEventListener("click", async () => {
       const url = `${location.origin}${location.pathname}#${estado.tab}/${fig.id}`;
       try {
-        if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ title: `${titulo} · Pizarra`, url }); return; }
+        if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ title: `${titulo} · RADARG`, url }); return; }
         await navigator.clipboard.writeText(url);
         avisar(comp, "Enlace copiado");
       } catch (e) {
@@ -350,6 +362,48 @@
   };
   const ser = (b) => Object.keys(b.series).map((n) => ({ nombre: n, valores: b.series[n] }));
 
+  const FMT_DEST = {
+    "%": (v) => num(v) + " %", "% i.a.": (v) => signo(v) + " %", "% 12m": (v) => signo(v) + " %",
+    "$": (v) => pesos(v), "USD mil M": (v) => "USD " + num(v, 1) + " mil M",
+  };
+  const fmtDest = (unidad, v) => (FMT_DEST[unidad] || ((x) => num(x)))(v);
+
+  // Radar de la portada: un punto por indicador del semáforo. Cerca del centro: mejora; anillo medio: estable; borde: empeora.
+  function radar(cont, semaforo) {
+    const C = 150, R = { bien: 44, templado: 88, mal: 128 }, FORMA = { bien: "▲ mejora", templado: "■ estable", mal: "▼ empeora" };
+    const pol = (r, g) => [C + r * Math.cos((g - 90) * Math.PI / 180), C + r * Math.sin((g - 90) * Math.PI / 180)];
+    let svg = `<svg viewBox="0 0 300 300" role="img" aria-label="Radar: ${semaforo.filter((x) => x.estado === "bien").length} indicadores mejoran, ${semaforo.filter((x) => x.estado === "templado").length} están estables y ${semaforo.filter((x) => x.estado === "mal").length} empeoran">`;
+    for (const r of [44, 88, 128, 146]) svg += `<circle class="anillo" cx="${C}" cy="${C}" r="${r}"/>`;
+    svg += `<path class="cruz" d="M${C} 4V296M4 ${C}H296"/>`;
+    for (let g = 0; g < 360; g += 15) { const [x1, y1] = pol(146, g), [x2, y2] = pol(g % 45 ? 141 : 136, g); svg += `<path class="marca-r" d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}"/>`; }
+    // Haz de barrido: una estela de sectores cada vez más tenues detrás de la línea
+    svg += `<g id="radar-barrido" class="barrido">`;
+    for (let k = 0; k < 14; k++) {
+      const [x1, y1] = pol(146, -k * 4), [x2, y2] = pol(146, -(k + 1) * 4);
+      svg += `<path d="M${C} ${C}L${x1.toFixed(1)} ${y1.toFixed(1)}A146 146 0 0 0 ${x2.toFixed(1)} ${y2.toFixed(1)}Z" opacity="${(0.30 * (1 - k / 14)).toFixed(3)}"/>`;
+    }
+    svg += `<path class="linea" d="M${C} ${C}V4"/></g>`;
+    const n = semaforo.length || 1;
+    semaforo.forEach((s, i) => {
+      const g = (i + 0.5) * (360 / n), r = (R[s.estado] ?? 88) + (i % 2 ? 9 : -7);
+      const [x, y] = pol(r, g);
+      svg += `<g class="eco ${R[s.estado] ? s.estado : "templado"}" data-i="${i}" data-g="${g.toFixed(1)}"><circle class="halo" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5"/><circle class="punto-r" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5"/><circle class="toque" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="15"/></g>`;
+    });
+    svg += `<circle class="centro" cx="${C}" cy="${C}" r="3"/></svg>
+      <figcaption><span>▲ centro: mejora</span><span>■ medio: estable</span><span>▼ borde: empeora</span></figcaption>`;
+    cont.innerHTML = svg;
+    cont.querySelectorAll(".eco").forEach((e) => {
+      const s = semaforo[+e.dataset.i];
+      const ver = (ev) => {
+        mostrarTip(`<div class="tt-t">${esc(fmtP(s.periodo))}</div><div class="tt-r"><span>${esc(s.indicador)}</span><b>${esc(FORMA[s.estado] || "")}</b></div>`, ev);
+        apagarActual = ocultarTip;
+      };
+      e.addEventListener("pointermove", ver);
+      e.addEventListener("pointerdown", ver);
+      e.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") ocultarTip(); });
+    });
+  }
+
   // ================================================================ RESUMEN
   function renderPortada() {
     const T = DATA.tableros, C = DATA.catalogo;
@@ -365,19 +419,16 @@
       ["Diario", "se actualiza cada día hábil"],
     ].map(([v, t]) => `<li><b>${esc(v)}</b><span>${esc(t)}</span></li>`).join("");
 
-    const FMT = {
-      "%": (v) => num(v) + " %", "% i.a.": (v) => signo(v) + " %", "% 12m": (v) => signo(v) + " %",
-      "$": (v) => pesos(v), "USD mil M": (v) => "USD " + num(v, 1) + " mil M",
-    };
     $("destacados").innerHTML = (T.destacados || []).map((d) => `
       <button type="button" class="dest" data-ir="${esc(d.tab)}">
         <span class="t">${esc(d.titulo)}</span>
-        <span class="v">${esc((FMT[d.unidad] || ((v) => num(v)))(d.valor))}</span>
+        <span class="v" data-valor="${esc(d.valor)}" data-unidad="${esc(d.unidad)}">${esc(fmtDest(d.unidad, d.valor))}</span>
         <span class="d">${esc(d.detalle)}</span>
         ${sparkline(d.spark)}
         <span class="p">${esc(fmtP(d.periodo))}</span>
       </button>`).join("");
 
+    radar($("radar"), T.semaforo);
     const ETQ = { bien: ["▲", "Mejora"], templado: ["■", "Estable"], mal: ["▼", "Empeora"] };
     $("semaforo").innerHTML = T.semaforo.map((s) => {
       let valor, delta;
@@ -816,6 +867,7 @@
     if (yo !== turno) return; // se cambió de pestaña mientras cargaba
     panel.removeAttribute("aria-busy");
     try { RENDER[tab](); } catch (e) { console.error(e); avisar(panel, "Algo falló al dibujar esta sección. Recargá la página."); }
+    avisarAnim(tab);
   }
   function avisar(panel, texto) {
     let n = panel.querySelector(":scope > .aviso");
@@ -908,18 +960,18 @@
         const a = document.documentElement.clientWidth;
         if (a === anchoPrevio) return;
         anchoPrevio = a;
-        if (estado.tab !== "datos") render();
+        if (estado.tab !== "datos") { animarProximo = false; render(); } // al girar el celular se redibuja sin animar
       }, 200);
     });
     window.addEventListener("hashchange", () => irA(location.hash.slice(1), false));
   }
 
-  const colorBarra = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", document.documentElement.dataset.theme === "light" ? "#fbfbfc" : "#08090a");
+  const colorBarra = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", document.documentElement.dataset.theme === "light" ? "#f3f6f4" : "#060a09");
   try { const tm = localStorage.getItem("tema"); if (tm === "light" || tm === "dark") document.documentElement.dataset.theme = tm; } catch (e) { /* nada */ }
   colorBarra();
 
   // Helpers que usa el explorador (módulo aparte)
-  window.Tablero = Object.freeze({ lineas, esc, num, fmtP, q: Q });
+  window.Tablero = Object.freeze({ lineas, esc, num, fmtP, fmtDest, q: Q });
 
   Promise.all([cargar("tableros"), cargar("catalogo")])
     .then(([, c]) => {

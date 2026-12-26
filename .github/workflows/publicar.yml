@@ -81,9 +81,9 @@ jobs:
             sleep 10
           done
           [ "$visto" = "$build" ] || { echo "::error::el sitio publicado muestra la versión '$visto' y se esperaba '$build'"; exit 1; }
-          curl -fsS "${URL}?v=$build" | grep -q "<title>Pizarra" || { echo "::error::la portada no tiene el título esperado"; exit 1; }
+          curl -fsS "${URL}?v=$build" | grep -q "<title>RADARG" || { echo "::error::la portada no tiene el título esperado"; exit 1; }
           for f in app.js styles.css data/tableros.json data/catalogo.json data/mas.json data/bcra.json data/explorador.json \
-                   vendor/explorador.js vendor/duckdb/duckdb-eh.wasm datos/explorador.duckdb og.png manifest.webmanifest; do
+                   vendor/explorador.js vendor/anim.js vendor/duckdb/duckdb-eh.wasm datos/explorador.duckdb og.png manifest.webmanifest; do
             codigo=$(curl -s -o /dev/null -w "%{http_code}" -I "${URL}${f}?v=$build")
             echo "$codigo $f"
             [ "$codigo" = "200" ] || { echo "::error::$f respondió $codigo"; exit 1; }

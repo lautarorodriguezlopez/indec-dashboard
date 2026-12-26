@@ -1,6 +1,6 @@
 # Seguridad
 
-Este proyecto (Pizarra) publica datos públicos del INDEC, el BCRA y otros organismos nacionales. No guarda datos personales, no tiene cuentas de usuario ni servidor propio. Igual se diseñó siguiendo el [OWASP Top 10 (2021)](https://owasp.org/Top10/) y el [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/), porque la superficie que existe (el token de la API, el pipeline y el sitio) merece el mismo cuidado.
+Este proyecto (RADARG) publica datos públicos del INDEC, el BCRA y otros organismos nacionales. No guarda datos personales, no tiene cuentas de usuario ni servidor propio. Igual se diseñó siguiendo el [OWASP Top 10 (2021)](https://owasp.org/Top10/) y el [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/), porque la superficie que existe (el token de la API, el pipeline y el sitio) merece el mismo cuidado.
 
 ## Reportar una vulnerabilidad
 
@@ -47,3 +47,7 @@ El proyecto **consume** una API (la del INDEC) y **expone** archivos estáticos.
 - `pyindec` es una librería de terceros que maneja el token mientras corre. Está fijada a una versión exacta (0.1.0); la 0.2 cambió su interfaz y no se adopta sin revisar el código.
 - Los botones *Descargar CSV* y *Compartir* de cada gráfico trabajan solo en el navegador: el CSV se arma con los datos ya cargados (con neutralización de fórmulas) y el enlace es la dirección del propio sitio con el identificador del gráfico, validado contra una expresión fija antes de usarse.
 - La calculadora de inflación acepta solo dígitos, puntos y comas; el resultado se escribe como texto, nunca como HTML.
+
+## Animaciones
+
+Las animaciones usan [anime.js](https://animejs.com) 5.1.0 (MIT), con versión fija, empaquetada con esbuild y servida desde el mismo sitio (`vendor/anim.js`): no se carga nada de un CDN y la política de contenido (`script-src 'self'`) no se relaja. El módulo no usa `eval` ni `new Function`. Si no carga, el sitio se ve igual sin animación, y con "reducir movimiento" activado en el sistema no se anima nada.

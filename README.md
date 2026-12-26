@@ -1,8 +1,8 @@
-# Pizarra
+# RADARG
 
 **La economía argentina en datos oficiales.** Un tablero con precios, ingresos y empleo, actividad, dólar y tasas, y cuentas públicas y externas, más una calculadora de inflación. Cada gráfico se puede bajar en CSV y compartir con su propio enlace.
 
-El nombre viene de la pizarra donde se anota la cotización del día. Antes se llamó *Dashboard INDEC* y *Termómetro económico argentino*. Junta el [Catálogo API-INDEC](https://api.indec.gob.ar/) (en beta), la API de Estadísticas Monetarias del BCRA, la API de Series de Tiempo de datos.gob.ar (Ministerio de Economía, Secretaría de Trabajo y Secretaría de Seguridad Social) y las planillas que el INDEC publica con sus informes. Se actualiza cada día hábil, después de que el INDEC publica sus informes (16:00, hora argentina).
+El nombre junta *radar* y *ARG*: la portada muestra los indicadores como ecos en una pantalla de radar. Antes se llamó *Dashboard INDEC*, *Termómetro económico argentino* y *Pizarra*. Junta el [Catálogo API-INDEC](https://api.indec.gob.ar/) (en beta), la API de Estadísticas Monetarias del BCRA, la API de Series de Tiempo de datos.gob.ar (Ministerio de Economía, Secretaría de Trabajo y Secretaría de Seguridad Social) y las planillas que el INDEC publica con sus informes. Se actualiza cada día hábil, después de que el INDEC publica sus informes (16:00, hora argentina).
 
 Fuentes de los datos: INDEC, BCRA, Ministerio de Economía, Secretaría de Trabajo y Secretaría de Seguridad Social. (El repo conserva el nombre `indec-dashboard` para no romper los enlaces.)
 
@@ -57,4 +57,4 @@ El diseño sigue OWASP Top 10 y OWASP API Security Top 10: no hay servidor propi
 
 ## Licencia
 
-El código está bajo licencia [MIT](LICENSE). Los datos son del INDEC, el BCRA y los demás organismos citados: se pueden reutilizar citando la fuente. Pizarra es un proyecto independiente, sin relación con esos organismos.
+El código está bajo licencia [MIT](LICENSE). Los datos son del INDEC, el BCRA y los demás organismos citados: se pueden reutilizar citando la fuente. RADARG es un proyecto independiente, sin relación con esos organismos.
