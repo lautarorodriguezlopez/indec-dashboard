@@ -6,17 +6,22 @@ out = {}
 def get(url, n=None, t=180):
     r = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=t)
     return r.read() if n is None else r.read(n)
+import time, sys
+T0 = time.time()
 def intento(nombre, f):
     try: out[nombre] = f()
     except Exception as e: out[nombre] = "ERROR " + repr(e)[:300]
+    print("%6.0fs %s" % (time.time() - T0, nombre), file=sys.stderr, flush=True)
+    open("s.json", "w").write(json.dumps(out, ensure_ascii=False))
 
+open("geo.json", "wb").write(get("https://apis.datos.gob.ar/georef/api/v2.0/provincias.geojson"))
 base = "https://dgsiaf-repo.mecon.gob.ar/repository/pa/datasets/%d/%s-%d.zip"
 def existe(u):
     try:
-        r = urllib.request.urlopen(urllib.request.Request(u, headers=UA, method="HEAD"), timeout=60)
+        r = urllib.request.urlopen(urllib.request.Request(u, headers=UA, method="HEAD"), timeout=20)
         return [r.status, r.headers.get("Content-Length"), r.headers.get("Last-Modified")]
     except Exception as e: return repr(e)[:80]
-out["pa_nombres"] = {n: existe(base % (2026, n, 2026)) for n in ["recursos-diario", "recursos-mensual", "recursos-anual", "recurso-diario", "recursos", "recurso", "credito-diario", "credito-mensual", "credito-anual", "pef", "fisica-trimestral", "metas-fisicas", "transversal-financiero", "d-jurisdiccion", "d-institucion", "d-inciso", "d-objeto-gasto", "d-rubro-recurso"]}
+intento("pa_nombres", lambda: {n: existe(base % (2026, n, 2026)) for n in ["recursos-diario", "recursos-mensual", "recursos-anual", "recurso-diario", "recursos", "recurso", "credito-diario", "credito-mensual", "credito-anual", "pef", "fisica-trimestral", "metas-fisicas", "transversal-financiero", "d-jurisdiccion", "d-institucion", "d-inciso", "d-objeto-gasto", "d-rubro-recurso"]})
 def pa_js():
     h = get("https://www.presupuestoabierto.gob.ar/sici/datos-abiertos").decode("utf-8", "replace")
     srcs = re.findall(r'<script[^>]+src="([^"]+)"', h)
@@ -24,7 +29,7 @@ def pa_js():
     for s in srcs[:12]:
         u = urllib.parse.urljoin("https://www.presupuestoabierto.gob.ar/sici/datos-abiertos", s)
         try:
-            j = get(u).decode("utf-8", "replace")
+            j = get(u, t=30).decode("utf-8", "replace")
             res["hall"] += sorted(set(re.findall(r'[\w\-/.:{}$]*(?:datasets|\.zip|/api/)[\w\-/.:{}$?=&]*', j)))[:60]
         except Exception as e: res["hall"].append(s + " " + repr(e)[:60])
     return res
@@ -62,7 +67,6 @@ def pa_diario():
     f = cargar(2026, "credito-diario")
     con.execute(f"create or replace table d as select impacto_presupuestario_fecha f, cast(replace(credito_devengado, ',', '.') as double) dev, cast(replace(credito_pagado, ',', '.') as double) pag from read_csv('{f}', header=true, all_varchar=true)")
     return {"rango": q("select min(f), max(f), count(distinct f) from d"), "ult": q("select f, sum(dev), sum(pag) from d group by 1 order by 1 desc limit 12")}
-intento("pa_diario", pa_diario)
 
 # BA Data
 def ba(pk):
@@ -72,7 +76,7 @@ def ba(pk):
         d = {"n": r.get("name"), "f": r.get("format"), "u": r.get("url"), "ds": r.get("datastore_active"), "id": r.get("id"), "lm": r.get("last_modified")}
         if (r.get("format") or "").upper() == "CSV" and len(res["rec"]) < 14:
             try:
-                t = get(r["url"]).decode("utf-8-sig", "replace").splitlines()
+                t = get(r["url"], t=40).decode("utf-8-sig", "replace").splitlines()
                 d["filas"] = len(t); d["cab"] = t[0][:300]; d["ini"] = t[1:3]; d["fin"] = t[-3:]
             except Exception as e: d["err"] = repr(e)[:100]
         res["rec"].append(d)

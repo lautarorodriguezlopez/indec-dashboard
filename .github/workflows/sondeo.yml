@@ -7,7 +7,7 @@ permissions:
 jobs:
   sondeo:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -15,7 +15,7 @@ jobs:
           python-version: "3.12"
       - run: |
           pip -q install duckdb
-          python tools/sondeo.py || true
+          timeout 1300 python tools/sondeo.py || true
           echo "<<<S"
           gzip -c s.json | base64 -w 0; echo
           echo "S>>>"
