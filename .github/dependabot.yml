@@ -10,6 +10,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # pyindec 0.2 cambió su interfaz (ya no exporta F): la ingesta usa la 0.1.0.
+      # Actualizarla es un cambio de código, no un simple salto de versión.
+      - dependency-name: pyindec
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: npm
     directory: /
     schedule:

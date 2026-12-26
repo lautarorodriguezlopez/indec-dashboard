@@ -63,6 +63,8 @@ def main() -> int:
         reg = {k: s[k] for k in ("clave", "id", "grupo", "nombre", "unidad", "frecuencia")}
         if s.get("fuente"):
             reg["fuente"] = s["fuente"]
+        if s.get("respaldo"):  # la fuente principal es la planilla del INDEC (ingesta/planillas.py)
+            reg["respaldo"] = True
         try:
             filas = bajar(s["id"])
             df = pd.DataFrame(filas, columns=["fecha", "valor"])
@@ -79,9 +81,9 @@ def main() -> int:
             ultimo = min(max(df["fecha"]), HOY)  # el SMVM publica montos ya fijados para meses futuros
             dias = (HOY - ultimo).days
             reg.update(ultimo=ultimo.isoformat(), filas=int(len(df)), dias=dias,
-                       atrasada=dias > s.get("max_dias", MAX_DIAS.get(s["frecuencia"], 135)))
+                       atrasada=(not s.get("respaldo")) and dias > s.get("max_dias", MAX_DIAS.get(s["frecuencia"], 135)))
         else:
-            reg.update(ultimo=None, filas=0, dias=None, atrasada=True)
+            reg.update(ultimo=None, filas=0, dias=None, atrasada=not s.get("respaldo"))
         estado.append(reg)
         marca = "OK" if reg["ok"] else "FALLÓ"
         print(f"{marca:5} {s['clave']:<18} último {reg.get('ultimo')}{'  (ATRASADA)' if reg.get('atrasada') else ''}", flush=True)

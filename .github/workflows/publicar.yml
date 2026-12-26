@@ -1,7 +1,7 @@
 name: Publicar sitio
 
 # Arma los datos del sitio desde el release "datos" y lo publica en GitHub Pages.
-# Se llama al final de la ingesta semanal y también se puede correr a mano.
+# Se llama al final de la actualización diaria y también se puede correr a mano.
 on:
   workflow_call:
   workflow_dispatch:
@@ -21,13 +21,13 @@ jobs:
     timeout-minutes: 20
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.reintento.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -41,7 +41,7 @@ jobs:
       - name: Armar los datos del sitio
         run: python ingesta/sitio.py
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -53,11 +53,17 @@ jobs:
           npm audit --omit=optional --audit-level=high
           npm run build
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
+      # GitHub Pages falla cada tanto por causas pasajeras: si pasa, se reintenta una vez
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - id: reintento
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5

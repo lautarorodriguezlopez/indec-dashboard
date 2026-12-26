@@ -5,14 +5,16 @@ avisando que la corrida no salió bien. Motivos:
 - algún servicio del Catálogo API-INDEC no se pudo actualizar;
 - alguna serie de datos.gob.ar o de las planillas del INDEC no se pudo leer;
 - al token le quedan menos de DIAS_AVISO días;
-- (solo los lunes, para no mandar un mail por día) hay series atrasadas.
+- (solo los lunes, en la pasada principal, para no mandar un mail por día) hay series atrasadas.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
-from datetime import date
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 DIAS_AVISO = 15
@@ -36,6 +38,10 @@ archivo_series = DIR / "estado_series.json"
 if archivo_series.exists():
     es = json.loads(archivo_series.read_text(encoding="utf-8"))
     for s in es["series"]:
+        if s.get("respaldo"):  # respaldo de una planilla del INDEC: si falla, solo se anota
+            if not s.get("ok"):
+                print(f"::notice::serie de respaldo {s['clave']} no respondió: {s.get('error')}")
+            continue
         if not s.get("ok"):
             problemas.append(f"serie {s['clave']} ({s['id']}): {s.get('error')}")
         elif s.get("atrasada"):
@@ -67,7 +73,9 @@ else:
 
 for a in avisos:
     print(f"::warning::{a}")
-if avisos and date.today().weekday() == 0:  # lunes: resumen semanal por mail
+# Resumen semanal por mail: los lunes (hora argentina) y solo en la pasada principal del día
+hoy_ar = datetime.now(ZoneInfo("America/Argentina/Buenos_Aires")).date()
+if avisos and hoy_ar.weekday() == 0 and os.environ.get("PRINCIPAL", "1") == "1":
     problemas.append(f"{len(avisos)} serie(s) atrasadas (ver avisos)")
 
 if problemas:

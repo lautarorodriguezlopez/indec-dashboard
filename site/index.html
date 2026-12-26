@@ -6,8 +6,21 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; manifest-src 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="build" content="__BUILD__">
-  <title>Termómetro económico · La economía argentina en datos oficiales</title>
-  <meta name="description" content="Precios, ingresos, actividad, dólar y cuentas públicas de la Argentina con datos oficiales del INDEC, el BCRA y el Ministerio de Economía. Se actualiza cada día hábil.">
+  <title>Pizarra · La economía argentina en datos oficiales</title>
+  <meta name="description" content="Inflación, dólar, salarios, empleo, actividad y cuentas públicas de la Argentina con datos oficiales del INDEC, el BCRA y el Ministerio de Economía. Con calculadora de inflación. Se actualiza cada día hábil.">
+  <link rel="canonical" href="https://lautarorodriguezlopez.github.io/indec-dashboard/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pizarra">
+  <meta property="og:title" content="Pizarra · La economía argentina en datos oficiales">
+  <meta property="og:description" content="Inflación, dólar, salarios, empleo, actividad y cuentas públicas con datos del INDEC, el BCRA y Economía. Se actualiza cada día hábil.">
+  <meta property="og:url" content="https://lautarorodriguezlopez.github.io/indec-dashboard/">
+  <meta property="og:image" content="https://lautarorodriguezlopez.github.io/indec-dashboard/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="es_AR">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="theme-color" content="#08090a">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%232a78d6%22/%3E%3Cpath d=%22M3 11l3-3 2 2 5-5%22 stroke=%22white%22 stroke-width=%221.6%22 fill=%22none%22/%3E%3C/svg%3E">
   <link rel="preload" href="vendor/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -15,11 +28,12 @@
   <meta name="color-scheme" content="dark light">
 </head>
 <body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
   <div class="viz-root">
     <header class="barra">
-      <a class="marca" href="#portada" data-ir="portada" aria-label="Termómetro económico, ir al resumen">
+      <a class="marca" href="#portada" data-ir="portada" aria-label="Pizarra, ir al resumen">
         <svg class="logo" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect width="24" height="24" rx="7"/><path d="M5 16l4-4 3 3 7-7"/></svg>
-        <span><b>Termómetro</b><small>económico argentino</small></span>
+        <span><b>Pizarra</b><small>la economía argentina en datos</small></span>
       </a>
       <div class="barra-acc">
         <a class="icono" href="https://github.com/lautarorodriguezlopez/indec-dashboard" rel="noopener noreferrer" aria-label="Código en GitHub">
@@ -30,22 +44,26 @@
     </header>
 
     <nav class="tabs" role="tablist" aria-label="Secciones">
-      <button role="tab" aria-selected="true" data-tab="portada">Resumen</button>
-      <button role="tab" aria-selected="false" data-tab="precios">Precios</button>
-      <button role="tab" aria-selected="false" data-tab="ingresos">Ingresos y empleo</button>
-      <button role="tab" aria-selected="false" data-tab="actividad">Actividad</button>
-      <button role="tab" aria-selected="false" data-tab="dinero">Dólar y tasas</button>
-      <button role="tab" aria-selected="false" data-tab="cuentas">Fiscal y externo</button>
-      <button role="tab" aria-selected="false" data-tab="datos">Datos</button>
+      <button role="tab" id="tab-portada" aria-controls="portada" aria-selected="true" tabindex="0" data-tab="portada">Resumen</button>
+      <button role="tab" id="tab-precios" aria-controls="precios" aria-selected="false" tabindex="-1" data-tab="precios">Precios</button>
+      <button role="tab" id="tab-ingresos" aria-controls="ingresos" aria-selected="false" tabindex="-1" data-tab="ingresos">Ingresos y empleo</button>
+      <button role="tab" id="tab-actividad" aria-controls="actividad" aria-selected="false" tabindex="-1" data-tab="actividad">Actividad</button>
+      <button role="tab" id="tab-dinero" aria-controls="dinero" aria-selected="false" tabindex="-1" data-tab="dinero">Dólar y tasas</button>
+      <button role="tab" id="tab-cuentas" aria-controls="cuentas" aria-selected="false" tabindex="-1" data-tab="cuentas">Fiscal y externo</button>
+      <button role="tab" id="tab-datos" aria-controls="datos" aria-selected="false" tabindex="-1" data-tab="datos">Datos</button>
     </nav>
 
-    <main>
+    <main id="contenido">
       <!-- ============================================================ RESUMEN -->
-      <section id="portada" class="panel" role="tabpanel">
+      <section id="portada" class="panel" role="tabpanel" aria-labelledby="tab-portada">
         <div class="hero">
           <p class="badge"><span class="punto" aria-hidden="true"></span><span id="actualizado">Datos oficiales · se actualiza cada día hábil</span></p>
           <h1>La economía argentina, en datos oficiales</h1>
           <p class="sub">Precios, ingresos, actividad, dólar y cuentas públicas en un solo lugar, con los números que publican el INDEC, el BCRA y el Ministerio de Economía. Sin registro, sin publicidad y con el código abierto.</p>
+          <div class="hero-acc">
+            <button type="button" class="boton primario" data-ir="precios/c-calc">Calculadora de inflación</button>
+            <button type="button" class="boton" data-ir="datos">Explorar y bajar los datos</button>
+          </div>
           <ul class="hero-datos" id="hero-datos" aria-label="El tablero en números"></ul>
         </div>
 
@@ -58,7 +76,7 @@
 
         <h2 class="sec">Qué hay en cada sección</h2>
         <div class="mapa">
-          <button type="button" class="ir" data-ir="precios"><b>Precios</b><span>Inflación mensual y por rubro, núcleo y regulados, mayoristas y construcción.</span></button>
+          <button type="button" class="ir" data-ir="precios"><b>Precios</b><span>Calculadora de inflación, IPC mensual y por rubro, núcleo y regulados, mayoristas y construcción.</span></button>
           <button type="button" class="ir" data-ir="ingresos"><b>Ingresos y empleo</b><span>Salario real, jubilación y salario mínimo, canastas, pobreza, empleo registrado y desocupación.</span></button>
           <button type="button" class="ir" data-ir="actividad"><b>Actividad</b><span>EMAE, industria, construcción, consumo, turismo y confianza empresarial.</span></button>
           <button type="button" class="ir" data-ir="dinero"><b>Dólar y tasas</b><span>Dólar oficial y bandas, reservas, tasas, inflación esperada, dinero y crédito.</span></button>
@@ -68,12 +86,23 @@
       </section>
 
       <!-- ============================================================ PRECIOS -->
-      <section id="precios" class="panel" role="tabpanel" hidden>
+      <section id="precios" class="panel" role="tabpanel" aria-labelledby="tab-precios" hidden>
         <div class="filtros">
           <label>Región <select id="region"></select></label>
           <div class="rango" data-rango-grupo="precios" role="group" aria-label="Período"></div>
         </div>
         <div id="kpi-precios" class="kpis"></div>
+        <div class="card calc" id="c-calc">
+          <h3>Calculadora de inflación</h3>
+          <p class="desc">¿Cuánto es hoy la plata de antes? Actualiza un monto con el IPC nacional del INDEC.</p>
+          <div class="calc-fila">
+            <label>Monto en pesos <input id="calc-monto" type="text" inputmode="decimal" autocomplete="off" maxlength="18" value="100.000"></label>
+            <label>De <select id="calc-desde"></select></label>
+            <label>A <select id="calc-hasta"></select></label>
+          </div>
+          <p class="calc-res" id="calc-res" role="status" aria-live="polite"></p>
+          <p class="nota" id="calc-nota"></p>
+        </div>
         <div class="cards">
           <figure class="card ancha" id="c-ipc"></figure>
           <figure class="card" id="c-cnr"></figure>
@@ -84,7 +113,7 @@
       </section>
 
       <!-- ============================================================ INGRESOS Y EMPLEO -->
-      <section id="ingresos" class="panel" role="tabpanel" hidden>
+      <section id="ingresos" class="panel" role="tabpanel" aria-labelledby="tab-ingresos" hidden>
         <div class="filtros">
           <div class="rango" data-rango-grupo="ingresos" role="group" aria-label="Período"></div>
         </div>
@@ -112,7 +141,7 @@
       </section>
 
       <!-- ============================================================ ACTIVIDAD -->
-      <section id="actividad" class="panel" role="tabpanel" hidden>
+      <section id="actividad" class="panel" role="tabpanel" aria-labelledby="tab-actividad" hidden>
         <div class="filtros">
           <div class="rango" data-rango-grupo="actividad" role="group" aria-label="Período"></div>
         </div>
@@ -153,7 +182,7 @@
       </section>
 
       <!-- ============================================================ DÓLAR Y TASAS -->
-      <section id="dinero" class="panel" role="tabpanel" hidden>
+      <section id="dinero" class="panel" role="tabpanel" aria-labelledby="tab-dinero" hidden>
         <div class="filtros">
           <div class="rango" data-rango-grupo="dinero" role="group" aria-label="Período"></div>
         </div>
@@ -178,7 +207,7 @@
       </section>
 
       <!-- ============================================================ FISCAL Y EXTERNO -->
-      <section id="cuentas" class="panel" role="tabpanel" hidden>
+      <section id="cuentas" class="panel" role="tabpanel" aria-labelledby="tab-cuentas" hidden>
         <div class="filtros">
           <div class="rango" data-rango-grupo="cuentas" role="group" aria-label="Período"></div>
         </div>
@@ -200,7 +229,7 @@
       </section>
 
       <!-- ============================================================ DATOS -->
-      <section id="datos" class="panel" role="tabpanel" hidden>
+      <section id="datos" class="panel" role="tabpanel" aria-labelledby="tab-datos" hidden>
         <h2>Todos los datos, para bajar y explorar</h2>
         <p class="lead" id="datos-lead">Cada número del tablero sale de una fuente oficial. Acá podés ver el estado de cada una, filtrar los datos en el explorador y bajarlos.</p>
         <div id="fuentes-resumen" class="fuentes"></div>
@@ -248,7 +277,7 @@
       <p>Fuentes: <a href="https://api.indec.gob.ar/" rel="noopener noreferrer">INDEC</a> (Catálogo API-INDEC y planillas),
       <a href="https://www.bcra.gob.ar/en/central-bank-api-catalog/" rel="noopener noreferrer">BCRA</a>,
       <a href="https://datos.gob.ar/" rel="noopener noreferrer">datos.gob.ar</a> (Ministerio de Economía, Secretaría de Trabajo y Secretaría de Seguridad Social).</p>
-      <p>Sitio independiente, sin relación con esos organismos. Código abierto (licencia MIT) en
+      <p>Pizarra es un sitio independiente, sin relación con esos organismos. Código abierto (licencia MIT) en
       <a href="https://github.com/lautarorodriguezlopez/indec-dashboard" rel="noopener noreferrer">GitHub</a>.</p>
     </footer>
     <div id="tooltip" class="tooltip" role="status" hidden></div>

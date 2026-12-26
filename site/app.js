@@ -1,4 +1,4 @@
-/* Termómetro económico — gráficos hechos a mano en SVG, sin dependencias.
+/* Pizarra — la economía argentina en datos oficiales. Gráficos hechos a mano en SVG, sin dependencias.
  * Seguridad: todo texto que viene de los datos pasa por esc() antes de ir a innerHTML;
  * sin estilos en línea (CSP style-src 'self'); solo se piden archivos del mismo sitio. */
 (() => {
@@ -135,6 +135,44 @@
     det.addEventListener("toggle", () => (det.open ? abiertas.add(clave) : abiertas.delete(clave)));
     fig.appendChild(det);
   }
+  // ---------------------------------------------------------------- acciones de cada gráfico: CSV y compartir
+  // Celdas de texto que empiezan con = + - @ se neutralizan (inyección de fórmulas en planillas)
+  const celdaCSV = (v) => {
+    if (v == null) return "";
+    if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
+    let t = String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return /[",\n\r;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  function bajarCSV(nombre, filas) {
+    const blob = new Blob(["\ufeff" + filas.map((f) => f.map(celdaCSV).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const l = document.createElement("a");
+    l.href = url; l.download = nombre;
+    document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  function acciones(fig, titulo, filasFn) {
+    if (!/^c-[a-z0-9-]+$/.test(fig.id || "")) return; // solo los gráficos del tablero (no el del explorador)
+    const caja = document.createElement("div");
+    caja.className = "fig-acc";
+    const boton = (texto) => { const b = document.createElement("button"); b.type = "button"; b.textContent = texto; caja.appendChild(b); return b; };
+    const csv = boton("Descargar CSV"), comp = boton("Compartir");
+    const avisar = (b, texto) => { const antes = b.textContent; b.textContent = texto; setTimeout(() => { b.textContent = antes; }, 1800); };
+    csv.addEventListener("click", () => bajarCSV(`pizarra-${fig.id.slice(2)}.csv`, filasFn()));
+    comp.addEventListener("click", async () => {
+      const url = `${location.origin}${location.pathname}#${estado.tab}/${fig.id}`;
+      try {
+        if (navigator.share && matchMedia("(pointer: coarse)").matches) { await navigator.share({ title: `${titulo} · Pizarra`, url }); return; }
+        await navigator.clipboard.writeText(url);
+        avisar(comp, "Enlace copiado");
+      } catch (e) {
+        if (e?.name !== "AbortError") avisar(comp, "No se pudo copiar");
+      }
+    });
+    fig.appendChild(caja);
+  }
+
   function nota(fig, texto) {
     if (!texto) return;
     const n = document.createElement("p");
@@ -239,6 +277,7 @@
     capa.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") apagar(); });
     fig.appendChild(svg);
     tablaDatos(fig, p, series, fmt);
+    acciones(fig, titulo, () => [["periodo", ...cfg.series.map((x) => x.nombre)], ...cfg.p.map((x, i) => [x, ...cfg.series.map((y) => y.valores[i])])]);
     nota(fig, cfg.nota);
   }
   // En pantallas táctiles el tooltip se cierra al desplazar o al tocar fuera del gráfico
@@ -285,6 +324,7 @@
       hit.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") ocultarTip(); });
     });
     fig.appendChild(svg);
+    acciones(fig, titulo, () => [["categoria", cfg.serie || "valor"], ...items.map((d) => [d.etiqueta, d.valor])]);
     nota(fig, cfg.nota);
   }
 
@@ -314,17 +354,15 @@
   function renderPortada() {
     const T = DATA.tableros, C = DATA.catalogo;
     // Datos del encabezado
-    const totales = [
-      [C.servicios_total, C.servicios_ok],
-      [C.series_extra?.series_total, C.series_extra?.series_ok],
-      [C.bcra?.series_total, C.bcra?.series_ok],
-    ].filter(([t]) => t);
-    const total = totales.reduce((a, [t]) => a + t, 0), ok = totales.reduce((a, [, o]) => a + (o || 0), 0);
+    // "Al día" = se pudo leer y su último dato no es más viejo de lo esperable (las discontinuadas no cuentan)
+    const vivas = [...(C.series_extra?.series || []), ...(C.bcra?.series || [])].filter((x) => !x.discontinuada);
+    const total = C.servicios_total + vivas.length;
+    const alDia = C.servicios_ok + vivas.filter((x) => x.ok && !x.atrasada).length;
     $("hero-datos").innerHTML = [
       [String(total), "series y datasets"],
       ["5", "organismos oficiales"],
-      [`${ok}/${total}`, "al día en la última actualización"],
-      ["17:13", "se actualiza cada día hábil"],
+      [`${alDia}/${total}`, "al día en la última actualización"],
+      ["Diario", "se actualiza cada día hábil"],
     ].map(([v, t]) => `<li><b>${esc(v)}</b><span>${esc(t)}</span></li>`).join("");
 
     const FMT = {
@@ -388,6 +426,47 @@
       p: tp.p, series: ser(tp), rango, fmt: pct,
       nota: "El IPC mide lo que pagan los hogares; el IPIM, los precios mayoristas de productos nacionales e importados; el ICC, el costo de construir una vivienda.",
     });
+  }
+
+  // Calculadora de inflación: actualiza un monto entre dos meses con el índice del IPC nacional
+  function parseMonto(txt) {
+    let t = String(txt).replace(/[\s$]/g, "");
+    if (!/^[\d.,]+$/.test(t)) return null;
+    if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");   // 1.234,50
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");  // 100.000
+    const n = Number(t);
+    return Number.isFinite(n) && n > 0 && n < 1e15 ? n : null;
+  }
+  const plata = (v) => "$\u00a0" + v.toLocaleString("es-AR", v >= 100 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function iniciarCalc() {
+    const ng = DATA.tableros.precios.nivel_general.Nacional;
+    const idx = ng.series.Indice || [];
+    const P = [], V = [];
+    ng.p.forEach((p, i) => { if (idx[i] != null) { P.push(p); V.push(idx[i]); } });
+    const monto = $("calc-monto"), desde = $("calc-desde"), hasta = $("calc-hasta"), res = $("calc-res");
+    if (P.length < 2) { $("c-calc").hidden = true; return; }
+    const opciones = P.map((p, i) => `<option value="${i}">${esc(fmtP(p))}</option>`).join("");
+    desde.innerHTML = opciones; hasta.innerHTML = opciones;
+    desde.value = String(Math.max(0, P.length - 13)); hasta.value = String(P.length - 1);
+    const calcular = () => {
+      const n = parseMonto(monto.value), d = +desde.value, h = +hasta.value;
+      res.replaceChildren();
+      if (n == null) { res.textContent = "Escribí un monto en pesos, por ejemplo 100.000."; return; }
+      const factor = V[h] / V[d], valor = n * factor;
+      const b = document.createElement("b");
+      b.textContent = plata(valor);
+      res.append(`${plata(n)} de ${fmtP(P[d])} ${h >= d ? "equivalen a" : "equivalían a"} `, b, ` de ${fmtP(P[h])}.`);
+      const det = document.createElement("span");
+      det.textContent = d === h ? "Es el mismo mes." : (h >= d
+        ? `Los precios subieron ${num((factor - 1) * 100)} % entre esos meses${factor >= 2 ? ` (se multiplicaron por ${num(factor, 1)})` : ""}.`
+        : `Los precios eran ${num((1 - factor) * 100)} % más bajos que en ${fmtP(P[d])}.`);
+      res.append(det);
+    };
+    monto.addEventListener("input", calcular);
+    desde.addEventListener("change", calcular);
+    hasta.addEventListener("change", calcular);
+    $("calc-nota").textContent = `IPC nacional, nivel general (INDEC). Disponible desde ${fmtP(P[0])} hasta ${fmtP(P[P.length - 1])}, el último mes publicado.`;
+    calcular();
   }
 
   // ================================================================ INGRESOS Y EMPLEO
@@ -526,7 +605,7 @@
     }
     if (tu) {
       lineas($("c-turismo"), {
-        titulo: "Turismo internacional", desc: "Miles de pasajeros por mes en Ezeiza y Aeroparque: los que llegan y los residentes que viajan al exterior.",
+        titulo: "Turismo internacional", desc: "Miles de turistas por mes, por todas las vías (aérea, terrestre y fluvial): los no residentes que llegan y los residentes que viajan al exterior.",
         p: tu.flujos.p, series: ser(tu.flujos), rango, cero: true, fmt: (v) => num(v, 0) + " mil",
       });
       if (tu.hoteles) lineas($("c-hoteles"), {
@@ -746,14 +825,19 @@
 
   // ---------------------------------------------------------------- navegación
   const tabsNav = document.querySelector(".tabs");
-  function irA(tab, desdeClic = true) {
+  function irA(destino, desdeClic = true) {
+    let [tab, figura] = String(destino || "").split("/"); // "#actividad/c-emae" abre la pestaña y lleva al gráfico
     tab = ALIAS[tab] || tab;
     if (!TABS.includes(tab)) tab = "portada";
     const cambio = tab !== estado.tab;
     estado.tab = tab;
-    document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x.dataset.tab === tab));
+    document.querySelectorAll(".tabs button").forEach((x) => {
+      x.setAttribute("aria-selected", x.dataset.tab === tab);
+      x.tabIndex = x.dataset.tab === tab ? 0 : -1;
+    });
     document.querySelectorAll(".panel").forEach((p) => (p.hidden = p.id !== tab));
-    history.replaceState(null, "", "#" + tab);
+    const conFigura = /^c-[a-z0-9-]+$/.test(figura || "") && $(figura)?.closest(".panel")?.id === tab;
+    history.replaceState(null, "", "#" + tab + (conFigura ? "/" + figura : ""));
     // La pestaña elegida queda visible en la barra (sin mover la página)
     const b = tabsNav.querySelector(`[data-tab="${tab}"]`);
     if (b) tabsNav.scrollTo({ left: b.offsetLeft - (tabsNav.clientWidth - b.offsetWidth) / 2, behavior: "auto" });
@@ -762,11 +846,27 @@
       const top = $("portada").parentElement.getBoundingClientRect().top + window.scrollY - tabsNav.offsetHeight - 16;
       if (window.scrollY > top) window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
     }
-    render();
+    render().then(() => {
+      if (!conFigura || estado.tab !== tab) return;
+      const fig = $(figura);
+      fig.scrollIntoView({ block: "center", behavior: "auto" });
+      fig.classList.add("resaltada");
+      setTimeout(() => fig.classList.remove("resaltada"), 2600);
+    });
   }
 
   function iniciarControles() {
     document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
+    // Teclado: flechas, Inicio y Fin recorren las pestañas
+    tabsNav.addEventListener("keydown", (ev) => {
+      const i = TABS.indexOf(estado.tab);
+      const j = { ArrowRight: (i + 1) % TABS.length, ArrowLeft: (i - 1 + TABS.length) % TABS.length, Home: 0, End: TABS.length - 1 }[ev.key];
+      if (j == null) return;
+      ev.preventDefault();
+      irA(TABS[j]);
+      tabsNav.querySelector(`[data-tab="${TABS[j]}"]`).focus();
+    });
+    iniciarCalc();
     document.addEventListener("click", (ev) => {
       const ir = ev.target.closest("[data-ir]");
       if (ir) { ev.preventDefault(); irA(ir.dataset.ir); return; }
@@ -795,6 +895,7 @@
     $("tema").addEventListener("click", () => {
       const raiz = document.documentElement;
       raiz.dataset.theme = raiz.dataset.theme === "light" ? "dark" : "light";
+      colorBarra();
       try { localStorage.setItem("tema", raiz.dataset.theme); } catch (e) { /* sin almacenamiento */ }
     });
     $("ex-abrir").addEventListener("click", abrirExplorador);
@@ -813,7 +914,9 @@
     window.addEventListener("hashchange", () => irA(location.hash.slice(1), false));
   }
 
+  const colorBarra = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", document.documentElement.dataset.theme === "light" ? "#fbfbfc" : "#08090a");
   try { const tm = localStorage.getItem("tema"); if (tm === "light" || tm === "dark") document.documentElement.dataset.theme = tm; } catch (e) { /* nada */ }
+  colorBarra();
 
   // Helpers que usa el explorador (módulo aparte)
   window.Tablero = Object.freeze({ lineas, esc, num, fmtP, q: Q });
