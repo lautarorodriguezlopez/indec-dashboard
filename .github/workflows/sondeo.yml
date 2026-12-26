@@ -14,7 +14,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          python tools/sondeo.py > s.json || true
+          pip -q install duckdb
+          python tools/sondeo.py || true
           echo "<<<S"
-          gzip -c s.json | base64 -w 20000
+          gzip -c s.json | base64 -w 0; echo
           echo "S>>>"
+          echo "<<<G"
+          gzip -9c geo.json | base64 -w 0; echo
+          echo "G>>>"
