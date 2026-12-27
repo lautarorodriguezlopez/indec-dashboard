@@ -17,8 +17,8 @@ jobs:
           pip -q install duckdb
           timeout 1300 python tools/sondeo.py || true
           echo "<<<S"
-          gzip -c s.json | base64 -w 0; echo
+          gzip -c s.json | base64 -w 20000
           echo "S>>>"
           echo "<<<G"
-          gzip -9c geo.json | base64 -w 0; echo
+          gzip -9c geo.json | base64 -w 20000
           echo "G>>>"
