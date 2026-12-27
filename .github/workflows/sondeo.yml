@@ -1,24 +1,42 @@
-name: Sondeo de fuentes (rama fuentes)
+name: Prueba de fuentes (rama fuentes)
 on:
   push:
     branches: [fuentes]
 permissions:
   contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  TZ: America/Argentina/Buenos_Aires
 jobs:
-  sondeo:
+  prueba:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: |
-          pip -q install duckdb
-          timeout 1300 python tools/sondeo.py || true
-          echo "<<<S"
-          gzip -c s.json | base64 -w 20000
-          echo "S>>>"
-          echo "<<<G"
-          gzip -9c geo.json | base64 -w 20000
-          echo "G>>>"
+      - run: pip -q install -r requirements.txt
+      - name: Datos actuales
+        run: |
+          mkdir -p data/parquet
+          gh release download datos -D data/parquet --clobber
+          ls data/parquet | head -60
+      - run: python ingesta/otras.py
+      - run: python ingesta/presupuesto.py
+      - run: python ingesta/alertas.py || true
+      - run: python ingesta/sitio.py
+      - name: Volcar
+        run: |
+          cat data/parquet/estado_presupuesto.json data/parquet/estado_otras.json
+          python - <<'PY'
+          import pandas as pd
+          for f in ("presupuesto_gasto", "presupuesto_recursos", "otras", "poblacion_jurisdiccion"):
+              d = pd.read_parquet(f"data/parquet/{f}.parquet"); print(f, d.shape, list(d.columns)); print(d.head(3).to_string())
+          PY
+          ls -la site/data site/datos | head -60
+          mkdir v && cp site/data/*.json data/parquet/estado_presupuesto.json data/parquet/estado_otras.json v/
+          cp data/parquet/presupuesto_gasto.parquet data/parquet/presupuesto_recursos.parquet data/parquet/otras.parquet v/
+          echo "<<<V"
+          tar czf - v | base64 -w 20000
+          echo "V>>>"

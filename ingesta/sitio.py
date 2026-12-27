@@ -464,12 +464,12 @@ def explorador(estado: dict) -> None:
 
 def _extra() -> pd.DataFrame | None:
     """series_extra (datos.gob.ar) + planillas del INDEC, en un solo DataFrame."""
-    partes = {f: pd.read_parquet(DIR / f) for f in ("series_extra.parquet", "planillas.parquet") if (DIR / f).exists()}
+    partes = {f: pd.read_parquet(DIR / f) for f in ("series_extra.parquet", "planillas.parquet", "otras.parquet") if (DIR / f).exists()}
     if not partes:
         return None
     # Si una serie está en las dos fuentes, manda la planilla del INDEC (más nueva);
     # la de datos.gob.ar queda de respaldo para cuando la planilla no se pudo leer.
-    if len(partes) == 2:
+    if "series_extra.parquet" in partes and "planillas.parquet" in partes:
         en_planillas = set(partes["planillas.parquet"]["clave"].unique())
         se = partes["series_extra.parquet"]
         partes["series_extra.parquet"] = se[~se["clave"].isin(en_planillas)]
@@ -677,10 +677,21 @@ def mas(estado_series: dict | None) -> dict | None:
             "kpi_prim": {"p": prim.index[-1] if len(prim) else None, "v": limpio(prim.iloc[-1] / 1e3) if len(prim) else None},
             "fuentes": info("recaudacion", "recaudacion_ia", "resultado_primario"),
         }
+    # Alquileres en la Ciudad de Buenos Aires (BA Data)
+    alquileres = None
+    alq = _alinear(df, {"alquiler_1amb": "1 ambiente", "alquiler_2amb": "2 ambientes", "alquiler_3amb": "3 ambientes"}, desde="2017-01")
+    a2 = _serie(df, "alquiler_2amb").dropna()
+    if len(a2) > 12:
+        v_ia = (a2.iloc[-1] / a2.iloc[-13] - 1) * 100
+        ipc_ia = None
+        if ipc is not None and a2.index[-1] in ipc.index and a2.index[-13] in ipc.index:
+            ipc_ia = (ipc[a2.index[-1]] / ipc[a2.index[-13]] - 1) * 100
+        alquileres = {"precio": alq, "kpi": {"p": a2.index[-1], "v": limpio(a2.iloc[-1]), "v_ia": limpio(v_ia), "ipc_ia": limpio(ipc_ia)},
+                      "fuentes": info("alquiler_1amb", "alquiler_2amb", "alquiler_3amb")}
     return {"consumo": consumo, "construccion": construccion, "industria": industria,
             "turismo": turismo, "macro": macro, "servicios": servicios,
             "expectativas": expectativas, "externo": externo,
-            "empleo": empleo, "ingresos": ingresos, "fiscal": fiscal}
+            "empleo": empleo, "ingresos": ingresos, "fiscal": fiscal, "alquileres": alquileres}
 
 
 def _ipc_nacional() -> pd.Series | None:
@@ -694,6 +705,159 @@ def _ipc_nacional() -> pd.Series | None:
         return None
     d = d.assign(p=periodo_mes(d)).dropna(subset=["valor"]).drop_duplicates("p", keep="last").sort_values("p")
     return pd.Series(d["valor"].astype(float).values, index=d["p"].values)
+
+
+# ----------------------------------------------------------------- presupuesto
+PROVINCIAS = {2: "Ciudad Autónoma de Buenos Aires", 6: "Buenos Aires", 10: "Catamarca", 14: "Córdoba", 18: "Corrientes",
+              22: "Chaco", 26: "Chubut", 30: "Entre Ríos", 34: "Formosa", 38: "Jujuy", 42: "La Pampa", 46: "La Rioja",
+              50: "Mendoza", 54: "Misiones", 58: "Neuquén", 62: "Río Negro", 66: "Salta", 70: "San Juan", 74: "San Luis",
+              78: "Santa Cruz", 82: "Santa Fe", 86: "Santiago del Estero", 90: "Tucumán",
+              94: "Tierra del Fuego, Antártida e Islas del Atlántico Sur"}
+MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+
+def _poblacion(anio: int) -> dict[int, float]:
+    """Población proyectada por provincia para un año (INDEC), por código de provincia."""
+    try:
+        pob = leer("poblacion_jurisdiccion")
+    except Exception:  # noqa: BLE001
+        return {}
+    col = "anio" if "anio" in pob.columns else "fecha"
+    a = pd.to_numeric(pob[col].astype(str).str[:4], errors="coerce")
+    disponibles = a.dropna().unique()
+    if not len(disponibles):
+        return {}
+    usar = anio if anio in disponibles else max(disponibles)
+    tot = pob[a == usar].groupby("jurisdiccion_nom")["poblacion"].sum()
+    por_nombre = {n: c for c, n in PROVINCIAS.items()}
+    return {por_nombre[n]: float(v) for n, v in tot.items() if n in por_nombre and v > 0}
+
+
+def presupuesto() -> dict | None:
+    """Gasto y recursos de la Administración Nacional (Presupuesto Abierto), resumidos para la pestaña fiscal."""
+    ag, ar, ae = DIR / "presupuesto_gasto.parquet", DIR / "presupuesto_recursos.parquet", DIR / "estado_presupuesto.json"
+    if not (ag.exists() and ar.exists() and ae.exists()):
+        return None
+    est = json.loads(ae.read_text(encoding="utf-8"))
+    g, r = pd.read_parquet(ag), pd.read_parquet(ar)
+    if g.empty or not est.get("actualizado"):
+        return None
+    act = datetime.fromisoformat(est["actualizado"]).date()
+    anio = int(g["anio"].max())
+    ga = g[g["anio"] == anio]
+    ipc = _ipc_nacional()
+
+    # Meses completos: los anteriores al mes de la última actualización de Hacienda
+    def completo(a: int, m: int) -> bool:
+        return (a, m) < (act.year, act.month)
+
+    def per(a, m) -> str:
+        return f"{int(a)}-{int(m):02d}"
+
+    # Serie mensual en pesos de hoy (billones): gasto devengado e ingresos percibidos
+    mensual = None
+    gm = g.groupby(["anio", "mes"])["devengado"].sum()
+    rm = r.groupby(["anio", "mes"])["percibido"].sum()
+    if ipc is not None:
+        filas = []
+        for (a, m), v in gm.items():
+            p = per(a, m)
+            if completo(a, m) and p in ipc.index:
+                k = ipc.iloc[-1] / ipc[p] / 1e6
+                filas.append((p, v * k, rm.get((a, m), float("nan")) * k))
+        if filas:
+            filas.sort()
+            mensual = {"p": [f[0] for f in filas], "series": {"Gasto": [limpio(f[1]) for f in filas], "Ingresos": [limpio(f[2]) for f in filas]},
+                       "pesos_de": ipc.index[-1]}
+
+    # Variación real frente al año anterior, mismos meses (los que ya tienen IPC)
+    meses_cmp = [m for m in range(1, 13) if completo(anio, m) and ipc is not None and per(anio, m) in ipc.index]
+    hay_previo = (anio - 1) in set(g["anio"].unique())
+
+    def real(df: pd.DataFrame, a: int, col: str = "devengado") -> pd.Series:
+        """Suma por grupo de los meses comparables, cada mes llevado a pesos de hoy."""
+        d = df[(df["anio"] == a) & (df["mes"].isin(meses_cmp))]
+        k = d["mes"].map(lambda m: ipc.iloc[-1] / ipc[per(a, m)])
+        return d[col] * k
+
+    real_ia = None
+    if meses_cmp and hay_previo:
+        actual_r, previo_r = real(g, anio).sum(), real(g, anio - 1).sum()
+        real_ia = (actual_r / previo_r - 1) * 100 if previo_r else None
+
+    # En qué se gasta: por función, acumulado del año
+    total = ga["devengado"].sum()
+    fun = ga.groupby(["finalidad_id", "funcion_id"]).agg(n=("funcion", "first"), v=("devengado", "sum"), vig=("vigente", "sum")).reset_index()
+    cambios = {}
+    if meses_cmp and hay_previo:
+        ra = g[g["anio"] == anio].assign(x=real(g, anio)).groupby(["finalidad_id", "funcion_id"])["x"].sum()
+        rp = g[g["anio"] == anio - 1].assign(x=real(g, anio - 1)).groupby(["finalidad_id", "funcion_id"])["x"].sum()
+        for k_, v in ra.items():
+            if rp.get(k_, 0) > 0:
+                cambios[k_] = (v / rp[k_] - 1) * 100
+    NOMBRES_FUN = {"Seguridad Social": "Jubilaciones, pensiones y asignaciones", "Educación y Cultura": "Educación y cultura",
+                   "Energía, Combustibles y Minería": "Energía, combustibles y minería", "Seguridad Interior": "Seguridad interior",
+                   "Promoción y Asistencia Social": "Asistencia social", "Ciencia, Tecnología e Innovación": "Ciencia y tecnología",
+                   "Judicial": "Justicia", "Relaciones Interiores": "Relaciones con las provincias",
+                   "Relaciones Exteriores": "Relaciones exteriores", "Sistema Penal": "Sistema penal",
+                   "Agricultura, Ganadería y Pesca": "Agricultura, ganadería y pesca", "Agua Potable y Alcantarillado": "Agua potable y cloacas",
+                   "Vivienda y Urbanismo": "Vivienda y urbanismo", "Dirección Superior Ejecutiva": "Presidencia y conducción del Gobierno",
+                   "Legislativa": "Congreso"}
+
+    def nombre_fun(n: str) -> str:
+        if n.startswith("Servicio de la Deuda"):
+            return "Intereses de la deuda"
+        return NOMBRES_FUN.get(n, n)
+
+    funciones = [{"n": nombre_fun(x.n), "v": limpio(x.v), "pct": limpio(x.v / total * 100) if total else None,
+                  "ejec": limpio(x.v / x.vig * 100) if x.vig else None,
+                  "real_ia": limpio(cambios.get((x.finalidad_id, x.funcion_id)))}
+                 for x in fun.sort_values("v", ascending=False).itertuples()]
+
+    # De dónde salen los ingresos: por concepto, acumulado del año
+    ra_ = r[r["anio"] == anio]
+    tot_r = ra_["percibido"].sum()
+    NOMBRES_REC = {"Valor agregado": "IVA", "Débitos y créditos en cuentas bancarias y otras operatorias": "Impuesto al cheque",
+                   "Derechos de exportación": "Retenciones a las exportaciones", "Derechos de importación": "Aranceles a las importaciones",
+                   "Combustibles líquidos y al dióxido de carbono": "Impuesto a los combustibles", "Internos unificados": "Impuestos internos",
+                   "Bienes Personales": "Bienes Personales", "Tasa de estadística": "Tasa de estadística"}
+    rc = ra_.assign(grupo=ra_.apply(lambda x: "Rentas de la propiedad (intereses y utilidades)" if x["tipo"] == "Rentas de la propiedad"
+                                   else NOMBRES_REC.get(x["concepto"], x["concepto"]) if x["tipo"] in ("Ingresos impositivos", "Aportes y contribuciones")
+                                   else "Otros ingresos", axis=1))
+    rc = rc.groupby("grupo")["percibido"].sum().sort_values(ascending=False)
+    genericos = rc[rc.index.isin(["Otros", "Otras", "Otros ingresos", "Especificados"])].sum()
+    rc = rc[~rc.index.isin(["Otros", "Otras", "Otros ingresos", "Especificados"])]
+    top = rc.head(9)
+    resto = rc.iloc[9:].sum() + genericos
+    recursos = [{"n": n, "v": limpio(v), "pct": limpio(v / tot_r * 100) if tot_r else None} for n, v in top.items()]
+    if resto > 0:
+        recursos.append({"n": "Otros ingresos", "v": limpio(resto), "pct": limpio(resto / tot_r * 100) if tot_r else None})
+
+    # Por provincia: gasto ubicado en cada una, por habitante
+    pob = _poblacion(anio)
+    ub = ga.groupby("ubicacion_id")["devengado"].sum()
+    provincias = [{"id": c, "n": n, "v": limpio(ub.get(c, 0.0)), "hab": limpio(pob.get(c)),
+                   "pc": limpio(ub.get(c, 0.0) * 1e6 / pob[c]) if pob.get(c) else None}
+                  for c, n in PROVINCIAS.items()]
+    ubicado = sum(ub.get(c, 0.0) for c in PROVINCIAS)
+
+    vig = ga["vigente"].sum()
+    ult_mes = max((m for m in range(1, 13) if completo(anio, m)), default=None)
+    return {
+        "anio": anio,
+        "actualizado": act.isoformat(),
+        "atrasada": bool(est.get("atrasada")),
+        "anios": est.get("anios", []),
+        "kpi": {"devengado": limpio(total), "vigente": limpio(vig), "ejecucion": limpio(total / vig * 100) if vig else None,
+                "real_ia": limpio(real_ia), "ingresos": limpio(tot_r),
+                "meses": f"enero a {MESES_ES[meses_cmp[-1] - 1]}" if len(meses_cmp) > 1 else (MESES_ES[0] if meses_cmp else None),
+                "ultimo_mes_completo": per(anio, ult_mes) if ult_mes else None},
+        "mensual": mensual,
+        "funciones": funciones,
+        "recursos": recursos,
+        "provincias": provincias,
+        "ubicado_pct": limpio(ubicado / total * 100) if total else None,
+    }
 
 
 # ------------------------------------------------------------------------ BCRA
@@ -834,6 +998,32 @@ def explorador_extra(tablas: list[dict]) -> None:
     })
 
 
+    for tabla, titulo, dims_, medidas_ in (
+        ("presupuesto_gasto", "Presupuesto nacional: gasto por función, tipo, organismo y provincia (millones de pesos)",
+         (("finalidad", "Finalidad"), ("funcion", "Función"), ("inciso", "Tipo de gasto"), ("jurisdiccion", "Ministerio u organismo"),
+          ("ubicacion", "Ubicación geográfica"), ("caracter", "Sector")),
+         (("presupuestado", "Presupuesto inicial"), ("vigente", "Presupuesto vigente"), ("comprometido", "Comprometido"),
+          ("devengado", "Devengado (gastado)"), ("pagado", "Pagado"))),
+        ("presupuesto_recursos", "Presupuesto nacional: ingresos por tipo y concepto (millones de pesos)",
+         (("tipo", "Tipo de ingreso"), ("clase", "Clase"), ("concepto", "Concepto"), ("caracter", "Sector")),
+         (("inicial", "Estimación inicial"), ("vigente", "Estimación vigente"), ("percibido", "Ingresado"))),
+    ):
+        archivo = SITIO / "datos" / f"{tabla}.parquet"
+        if not archivo.exists():
+            continue
+        df = pd.read_parquet(archivo)
+        df = df[[c for c in df.columns if c != "actualizacion" and not c.endswith("_id")]]
+        df.to_parquet(archivo, index=False)
+        tablas.append({
+            "tabla": tabla, "titulo": titulo, "filas": int(len(df)),
+            "ultimo_periodo": f"{int(df['anio'].max())}-{int(df[df['anio'] == df['anio'].max()]['mes'].max()):02d}",
+            "tiempo": "mes", "anios": [int(df["anio"].min()), int(df["anio"].max())],
+            "dims": [{"col": c, "label": lb, "valores": sorted(df[c].dropna().astype(str).unique().tolist()), "numerica": False}
+                     for c, lb in dims_ if 2 <= df[c].nunique() <= 600],
+            "medidas": [{"col": c, "label": lb, "sumable": True} for c, lb in medidas_],
+            "columnas": [{"col": c, "label": lb} for c, lb in dims_] + [{"col": c, "label": lb} for c, lb in medidas_],
+        })
+
     archivo = SITIO / "datos" / "bcra.parquet"
     if archivo.exists():
         df = pd.read_parquet(archivo)
@@ -938,8 +1128,10 @@ def main() -> None:
     estado = json.loads((DIR / "estado.json").read_text(encoding="utf-8"))
     archivo_es = DIR / "estado_series.json"
     estado_series = json.loads(archivo_es.read_text(encoding="utf-8")) if archivo_es.exists() else None
-    archivo_ep = DIR / "estado_planillas.json"
-    if archivo_ep.exists():
+    for nombre_estado in ("estado_planillas.json", "estado_otras.json"):
+        archivo_ep = DIR / nombre_estado
+        if not archivo_ep.exists():
+            continue
         ep = json.loads(archivo_ep.read_text(encoding="utf-8"))
         if estado_series is None:
             estado_series = {"generado": ep["generado"], "fuente": ep["fuente"], "series_ok": 0, "series_total": 0,
@@ -957,6 +1149,17 @@ def main() -> None:
     if m:
         (SALIDA / "mas.json").write_text(json.dumps(m, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"mas.json {(SALIDA / 'mas.json').stat().st_size / 1024:.0f} KB")
+
+    pre = None
+    try:
+        pre = presupuesto()
+    except Exception as e:  # noqa: BLE001  (un problema acá no puede dejar al sitio sin publicar)
+        print(f"::warning::no se pudo armar presupuesto.json: {e}")
+    if pre:
+        (SALIDA / "presupuesto.json").write_text(json.dumps(pre, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(f"presupuesto.json {(SALIDA / 'presupuesto.json').stat().st_size / 1024:.0f} KB")
+    else:
+        (SALIDA / "presupuesto.json").unlink(missing_ok=True)
 
     b = bcra()
     if b:
@@ -994,13 +1197,17 @@ def main() -> None:
         catalogo["bcra"] = {k: eb[k] for k in ("generado", "fuente", "series_ok", "series_total", "atrasadas")}
         catalogo["bcra"]["series"] = [{k: x.get(k) for k in ("clave", "id", "grupo", "nombre", "unidad", "ok", "atrasada", "ultimo")}
                                       for x in eb["series"]]
+    archivo_epr = DIR / "estado_presupuesto.json"
+    if archivo_epr.exists():
+        epr = json.loads(archivo_epr.read_text(encoding="utf-8"))
+        catalogo["presupuesto"] = {k: epr.get(k) for k in ("generado", "fuente", "ok", "actualizado", "atrasada", "anios", "filas_gasto", "filas_recursos")}
     (SALIDA / "catalogo.json").write_text(json.dumps(catalogo, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # Parquet descargables desde el sitio (no se suben al repo, solo al deploy)
     descargas = SITIO / "datos"
     descargas.mkdir(exist_ok=True)
     for f in DIR.glob("*.parquet"):
-        if f.name != "planillas.parquet":
+        if f.name not in ("planillas.parquet", "otras.parquet"):
             shutil.copy2(f, descargas / f.name)
     extra = _extra()
     if extra is not None:

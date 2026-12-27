@@ -71,6 +71,32 @@ if archivo_bcra.exists():
 else:
     problemas.append("no se generó estado_bcra.json (falló la ingesta del BCRA)")
 
+# Otras fuentes oficiales (BA Data): opcionales, así que si el archivo no existe no es un error
+archivo_otras = DIR / "estado_otras.json"
+if archivo_otras.exists():
+    eo = json.loads(archivo_otras.read_text(encoding="utf-8"))
+    for s in eo["series"]:
+        if not s.get("ok"):
+            problemas.append(f"{s.get('fuente', 'otra fuente')} / {s['clave']}: {s.get('error')}")
+        elif s.get("atrasada"):
+            avisos.append(f"{s['clave']} atrasada en su fuente: último dato {s.get('ultimo')}")
+
+# Presupuesto Abierto: el servidor de Hacienda a veces corta; solo es un problema
+# si pasan más de 3 días sin poder bajar el año en curso.
+archivo_pres = DIR / "estado_presupuesto.json"
+if archivo_pres.exists():
+    epr = json.loads(archivo_pres.read_text(encoding="utf-8"))
+    for e in epr.get("errores", []):
+        print(f"::notice::Presupuesto Abierto: {e}")
+    ult = epr.get("ultima_descarga_ok")
+    dias_sin = (datetime.now(ZoneInfo("UTC")) - datetime.fromisoformat(ult)).days if ult else None
+    if dias_sin is None:
+        problemas.append("Presupuesto Abierto: todavía no se pudo bajar ningún dato")
+    elif dias_sin > 3:
+        problemas.append(f"Presupuesto Abierto: {dias_sin} días sin poder bajar los datos ({'; '.join(epr.get('errores', []))[:200]})")
+    if epr.get("atrasada"):
+        avisos.append(f"Presupuesto Abierto sin actualizar en su fuente: último dato del {epr.get('actualizado')}")
+
 for a in avisos:
     print(f"::warning::{a}")
 # Resumen semanal por mail: los lunes (hora argentina) y solo en la pasada principal del día
