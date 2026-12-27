@@ -113,6 +113,7 @@
           <figure class="card" id="c-cnr"></figure>
           <figure class="card" id="c-rubros"></figure>
           <figure class="card ancha" id="c-tipos"></figure>
+          <figure class="card ancha" id="c-alquileres" hidden></figure>
         </div>
         <p class="nota">Fuente: INDEC (IPC, IPIM e ICC).</p>
       </section>
@@ -216,12 +217,24 @@
         <div class="filtros">
           <div class="rango" data-rango-grupo="cuentas" role="group" aria-label="Período"></div>
         </div>
-        <nav class="saltos" aria-label="Ir a"><a href="#s-cue-fiscal">Cuentas públicas</a><a href="#s-cue-comex">Comercio exterior</a><a href="#s-cue-bdp">Balanza de pagos y deuda</a></nav>
+        <nav class="saltos" aria-label="Ir a"><a href="#s-cue-fiscal">Cuentas públicas</a><a href="#s-cue-gasto" data-si="gasto">Gasto del Estado</a><a href="#s-cue-comex">Comercio exterior</a><a href="#s-cue-bdp">Balanza de pagos y deuda</a></nav>
         <div id="kpi-cuentas" class="kpis"></div>
         <h2 class="sec" id="s-cue-fiscal">Cuentas públicas</h2>
         <div class="cards">
           <figure class="card" id="c-primario"></figure>
           <figure class="card" id="c-recaudacion"></figure>
+        </div>
+        <div id="sec-gasto" hidden>
+          <h2 class="sec" id="s-cue-gasto">El gasto del Estado nacional</h2>
+          <div id="kpi-gasto" class="kpis"></div>
+          <div class="cards">
+            <figure class="card ancha" id="c-gasto-mes"></figure>
+            <figure class="card" id="c-gasto-funcion"></figure>
+            <figure class="card" id="c-gasto-cambio"></figure>
+            <figure class="card ancha" id="c-gasto-mapa"></figure>
+            <figure class="card ancha" id="c-ingresos-origen"></figure>
+          </div>
+          <p class="nota" id="gasto-nota"></p>
         </div>
         <h2 class="sec" id="s-cue-comex">Comercio exterior</h2>
         <div class="cards"><figure class="card ancha" id="c-comex"></figure></div>
@@ -268,12 +281,17 @@
         <h2 class="sec">INDEC · Catálogo API-INDEC</h2>
         <p class="lead" id="cat-lead"></p>
         <div class="tabla-wrap"><table id="tabla-catalogo" class="tabla"></table></div>
-        <h2 class="sec">Series de datos.gob.ar y planillas del INDEC</h2>
+        <h2 class="sec">Series de datos.gob.ar, planillas del INDEC y BA Data</h2>
         <p class="lead" id="cat-extra-lead"></p>
         <div class="tabla-wrap"><table id="tabla-extra" class="tabla"></table></div>
         <h2 class="sec">BCRA · API de Estadísticas Monetarias</h2>
         <p class="lead" id="cat-bcra-lead"></p>
         <div class="tabla-wrap"><table id="tabla-bcra" class="tabla"></table></div>
+        <div id="cat-presupuesto" hidden>
+          <h2 class="sec">Presupuesto Abierto · Secretaría de Hacienda</h2>
+          <p class="lead" id="cat-presupuesto-lead"></p>
+          <p class="nota">Para bajar: <a href="datos/presupuesto_gasto.parquet" download>presupuesto_gasto.parquet</a> · <a href="datos/presupuesto_recursos.parquet" download>presupuesto_recursos.parquet</a>. También se filtran desde el Explorador. Fuente: <a href="https://www.presupuestoabierto.gob.ar/sici/datos-abiertos" rel="noopener noreferrer">presupuestoabierto.gob.ar</a>.</p>
+        </div>
         <p class="nota">Los archivos están en formato Parquet: se abren con Python (pandas), R, DuckDB o Power BI.</p>
       </section>
     </main>
@@ -281,7 +299,10 @@
     <footer>
       <p>Fuentes: <a href="https://api.indec.gob.ar/" rel="noopener noreferrer">INDEC</a> (Catálogo API-INDEC y planillas),
       <a href="https://www.bcra.gob.ar/en/central-bank-api-catalog/" rel="noopener noreferrer">BCRA</a>,
-      <a href="https://datos.gob.ar/" rel="noopener noreferrer">datos.gob.ar</a> (Ministerio de Economía, Secretaría de Trabajo y Secretaría de Seguridad Social).</p>
+      <a href="https://datos.gob.ar/" rel="noopener noreferrer">datos.gob.ar</a> (Ministerio de Economía, Secretaría de Trabajo y Secretaría de Seguridad Social),
+      <a href="https://www.presupuestoabierto.gob.ar/sici/datos-abiertos" rel="noopener noreferrer">Presupuesto Abierto</a> (Secretaría de Hacienda),
+      <a href="https://data.buenosaires.gob.ar/" rel="noopener noreferrer">BA Data</a> (Ciudad de Buenos Aires) y
+      <a href="https://www.argentina.gob.ar/georef" rel="noopener noreferrer">Georef</a> (mapa, con geometrías del Instituto Geográfico Nacional).</p>
       <p>RADARG es un sitio independiente, sin relación con esos organismos. Código abierto (licencia MIT) en
       <a href="https://github.com/lautarorodriguezlopez/indec-dashboard" rel="noopener noreferrer">GitHub</a>.</p>
     </footer>

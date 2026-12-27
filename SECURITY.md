@@ -51,3 +51,10 @@ El proyecto **consume** una API (la del INDEC) y **expone** archivos estáticos.
 ## Animaciones
 
 Las animaciones usan [anime.js](https://animejs.com) 5.1.0 (MIT), con versión fija, empaquetada con esbuild y servida desde el mismo sitio (`vendor/anim.js`): no se carga nada de un CDN y la política de contenido (`script-src 'self'`) no se relaja. El módulo no usa `eval` ni `new Function`. Si no carga, el sitio se ve igual sin animación, y con "reducir movimiento" activado en el sistema no se anima nada.
+
+## Fuentes sumadas en diciembre de 2026
+
+- **Presupuesto Abierto** (`ingesta/presupuesto.py`): un solo servidor permitido y nombres de archivo armados en el código (no sigue links); se descartan redirecciones fuera de ese servidor; tope de tamaño para la descarga y para el CSV descomprimido (contra "zip bombs"); se exige un ZIP con un único CSV, que se extrae con un nombre propio y no con el que trae el archivo; el contenido se lee como texto y solo se suman números.
+- **BA Data** (`ingesta/otras.py`): dirección fija del archivo, sin consultar catálogos; mismo control de redirecciones y tope de tamaño.
+- **Mapa** (`site/mapa.json`): es un archivo fijo del repositorio, generado una vez a partir de Georef. El sitio lo pide a su mismo origen; las provincias se dibujan con atributos SVG, sin estilos en línea, así que la política de contenido no cambia.
+- Como en el resto de la ingesta, ninguna de estas fuentes corta la corrida: si una falla, se conservan los datos anteriores y el problema queda anotado para las alertas.

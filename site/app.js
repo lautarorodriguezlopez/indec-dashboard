@@ -35,9 +35,17 @@
     .then((d) => (DATA[n] = d))
     .catch((e) => { delete pedidos[n]; throw e; }));
   const NECESITA = {
-    portada: ["tableros", "catalogo"], precios: ["tableros"], ingresos: ["tableros", "mas"],
-    actividad: ["tableros", "mas"], dinero: ["bcra"], cuentas: ["tableros", "mas"], datos: ["catalogo"],
+    portada: ["tableros", "catalogo"], precios: ["tableros", "mas"], ingresos: ["tableros", "mas"],
+    actividad: ["tableros", "mas"], dinero: ["bcra"], cuentas: ["tableros", "mas", "presupuesto"], datos: ["catalogo"],
   };
+  // Estos archivos suman gráficos pero no son imprescindibles: si faltan, se dibuja el resto
+  const OPCIONALES = new Set(["mas", "presupuesto"]);
+  // Contorno de las provincias (archivo fijo del sitio, se pide una sola vez y solo si hace falta)
+  let pedidoMapa = null;
+  const cargarMapa = () => (pedidoMapa ||= fetch(`mapa.json${Q}`)
+    .then((r) => { if (!r.ok) throw new Error(`mapa: ${r.status}`); return r.json(); })
+    .then((d) => (DATA.mapa = d))
+    .catch((e) => { pedidoMapa = null; throw e; }));
 
   // ---------------------------------------------------------------- formato
   const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -317,7 +325,7 @@
     items.forEach((d, i) => {
       const yc = 4 + i * fila + fila / 2;
       const lbl = el("text", { class: "lbl", x: lw - 8, y: yc + 4, "text-anchor": "end" }, svg);
-      const corto = d.etiqueta.length > lw / 6.4 ? d.etiqueta.slice(0, Math.floor(lw / 6.4) - 1) + "…" : d.etiqueta;
+      const corto = d.etiqueta.length > lw / 7.4 ? d.etiqueta.slice(0, Math.floor(lw / 7.4) - 1) + "…" : d.etiqueta;
       lbl.textContent = corto;
       if (d.valor == null) return;
       const x0 = xs(Math.min(0, d.valor)), x1 = xs(Math.max(0, d.valor));
@@ -337,6 +345,75 @@
     });
     fig.appendChild(svg);
     acciones(fig, titulo, () => [["categoria", cfg.serie || "valor"], ...items.map((d) => [d.etiqueta, d.valor])]);
+    nota(fig, cfg.nota);
+  }
+
+  // ---------------------------------------------------------------- mapa por provincia
+  // Coropleta en 5 tramos (quintiles) de un solo color, de claro a oscuro, con la lista ordenada al lado:
+  // el mapa muestra dónde y la lista permite leer cada valor sin depender del color.
+  function mapaProvincias(fig, cfg) {
+    if (!fig) return;
+    const { titulo, desc, items, fmt, geo } = cfg;
+    const datos = (items || []).filter((d) => d.valor != null);
+    if (!datos.length) return sinDatos(fig, titulo);
+    cabecera(fig, titulo, desc);
+    const orden = [...datos].sort((a, b) => b.valor - a.valor);
+    const asc = orden.map((d) => d.valor).reverse();
+    const cortes = [1, 2, 3, 4].map((k) => asc[Math.min(asc.length - 1, Math.floor((asc.length * k) / 5))]);
+    const tramo = (v) => cortes.filter((c) => v >= c).length;
+    const porId = new Map(datos.map((d) => [d.id, d]));
+    const caja = document.createElement("div");
+    caja.className = "mapa-prov";
+    fig.appendChild(caja);
+    const tipDe = (d) => `<div class="tt-t">${esc(d.etiqueta)}</div><div class="tt-r"><span>${esc(cfg.serie)}</span><b>${esc(fmt(d.valor))}</b></div>`
+      + (d.extra || []).map(([a, b]) => `<div class="tt-r"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join("");
+    const marcar = (id, on) => caja.querySelectorAll(`[data-prov="${id}"]`).forEach((n) => n.classList.toggle("activa", on));
+    const enganchar = (nodo, d) => {
+      const ver = (ev) => { marcar(d.id, true); mostrarTip(tipDe(d), ev); apagarActual = () => { marcar(d.id, false); ocultarTip(); }; };
+      nodo.addEventListener("pointermove", ver);
+      nodo.addEventListener("pointerdown", (ev) => { cerrarTip(); ver(ev); });
+      nodo.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") { marcar(d.id, false); ocultarTip(); apagarActual = null; } });
+    };
+    // Mapa
+    if (geo) {
+      const cont = document.createElement("div");
+      cont.className = "mapa-svg";
+      const svg = el("svg", { class: "chart mapa-arg", viewBox: `-4 -4 ${geo.w + 8} ${geo.h + 8}`, role: "img", "aria-label": `${titulo}. Los valores están en la lista de al lado.` });
+      geo.provincias.forEach((pv) => {
+        const d = porId.get(pv.id);
+        const path = el("path", { d: pv.d, class: d ? `prov q${tramo(d.valor)}` : "prov sin", "data-prov": pv.id }, svg);
+        if (d) enganchar(path, d);
+      });
+      // La Ciudad de Buenos Aires es muy chica para verse: se marca con un punto del mismo color
+      const caba = geo.provincias.find((pv) => pv.id === 2), dc = porId.get(2);
+      if (caba && dc) enganchar(el("circle", { cx: caba.c[0] + 7, cy: caba.c[1] - 1, r: 5, class: `prov punto q${tramo(dc.valor)}`, "data-prov": 2 }, svg), dc);
+      cont.appendChild(svg);
+      const ley = document.createElement("div");
+      ley.className = "mapa-ley";
+      ley.innerHTML = `<span>menos</span>${[0, 1, 2, 3, 4].map((k) => `<i class="q${k}"></i>`).join("")}<span>más</span>`;
+      cont.appendChild(ley);
+      caja.appendChild(cont);
+    }
+    // Lista ordenada (barras)
+    const lista = document.createElement("div");
+    lista.className = "mapa-rank";
+    caja.appendChild(lista);
+    const W = Math.max(240, Math.round(lista.clientWidth || fig.clientWidth - 32));
+    const fila = 22, lw = Math.min(170, Math.round(W * 0.42)), H = orden.length * fila + 4, mx = orden[0].valor || 1;
+    const svg = el("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${titulo}: lista de mayor a menor` });
+    orden.forEach((d, i) => {
+      const yc = 2 + i * fila + fila / 2;
+      const g = el("g", { "data-prov": d.id, class: "fila-prov" }, svg);
+      const lbl = el("text", { class: "lbl", x: lw - 8, y: yc + 4, "text-anchor": "end" }, g);
+      const maxc = Math.floor(lw / 7.4);
+      lbl.textContent = d.corta.length > maxc ? d.corta.slice(0, maxc - 1) + "…" : d.corta;
+      const w = Math.max(2, (d.valor / mx) * (W - lw - 78));
+      el("rect", { x: lw, y: yc - 7, width: w, height: 14, rx: 3, class: `q${tramo(d.valor)}` }, g);
+      el("text", { class: "val", x: lw + w + 6, y: yc + 4 }, g).textContent = fmt(d.valor);
+      enganchar(el("rect", { x: 0, y: yc - fila / 2, width: W, height: fila, fill: "transparent" }, g), d);
+    });
+    lista.appendChild(svg);
+    acciones(fig, titulo, () => [["provincia", cfg.serie, ...(cfg.columnasCSV || [])], ...orden.map((d) => [d.etiqueta, d.valor, ...(d.csv || [])])]);
     nota(fig, cfg.nota);
   }
 
@@ -414,7 +491,7 @@
     const alDia = C.servicios_ok + vivas.filter((x) => x.ok && !x.atrasada).length;
     $("hero-datos").innerHTML = [
       [String(total), "series y datasets"],
-      ["5", "organismos oficiales"],
+      ["6", "organismos oficiales"],
       [`${alDia}/${total}`, "al día en la última actualización"],
       ["Diario", "se actualiza cada día hábil"],
     ].map(([v, t]) => `<li><b>${esc(v)}</b><span>${esc(t)}</span></li>`).join("");
@@ -477,6 +554,19 @@
       p: tp.p, series: ser(tp), rango, fmt: pct,
       nota: "El IPC mide lo que pagan los hogares; el IPIM, los precios mayoristas de productos nacionales e importados; el ICC, el costo de construir una vivienda.",
     });
+    const alq = DATA.mas?.alquileres, figAlq = $("c-alquileres");
+    if (figAlq) figAlq.hidden = !alq;
+    if (alq) {
+      const k = alq.kpi;
+      lineas(figAlq, {
+        titulo: "Alquileres en la Ciudad de Buenos Aires", desc: "Precio de publicación de un departamento en alquiler, en pesos por mes, según cantidad de ambientes.",
+        p: alq.precio.p, series: ser(alq.precio), rango, cero: true, fmt: pesos, fmtEje: ejePesos,
+        nota: `En ${fmtP(k.p)} un 2 ambientes se publicaba a ${pesos(k.v)}: ${signo(k.v_ia)} % en un año`
+          + (k.ipc_ia != null ? `, contra ${num(k.ipc_ia)} % de inflación en el mismo período` : "")
+          + ". Son precios pedidos en avisos, no contratos firmados, y solo de la Ciudad. Fuente: Dirección General de Estadística y Censos (GCBA), vía BA Data, que lo publica con unos meses de demora."
+          + atrasoTexto([alq]),
+      });
+    }
   }
 
   // Calculadora de inflación: actualiza un monto entre dos meses con el índice del IPC nacional
@@ -772,6 +862,66 @@
     }
     $("cuentas-nota").textContent = "Fuentes: Ministerio de Economía (resultado fiscal y recaudación, con datos de ARCA) e INDEC (intercambio comercial, balanza de pagos y deuda externa)."
       + atrasoTexto([fi, ex]);
+    renderGasto(rango);
+  }
+
+  // Gasto e ingresos de la Administración Nacional (Presupuesto Abierto, Secretaría de Hacienda)
+  const billones = (millones, d = 1) => "$ " + num(millones / 1e6, d) + " billones";
+  const diaLargo = (iso) => { const [a, m, d] = String(iso).split("-").map(Number); return `${d} de ${["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][m - 1]} de ${a}`; };
+  function renderGasto(rango) {
+    const G = DATA.presupuesto, sec = $("sec-gasto");
+    if (sec) sec.hidden = !G;
+    document.querySelectorAll('[data-si="gasto"]').forEach((n) => { n.hidden = !G; });
+    if (!G) return;
+    const k = G.kpi;
+    kpis($("kpi-gasto"), [
+      { t: `Gasto nacional en ${G.anio}`, v: num(k.devengado / 1e6) + " billones", d: `de pesos, devengados al ${diaLargo(G.actualizado)}` },
+      k.real_ia != null && { t: `Frente a ${G.anio - 1}`, v: signo(k.real_ia) + " %", d: `descontada la inflación · ${k.meses}` },
+      k.ejecucion != null && { t: "Presupuesto usado", v: num(k.ejecucion) + " %", d: `de ${billones(k.vigente)} autorizados para el año` },
+      k.ingresos != null && { t: `Ingresos en ${G.anio}`, v: num(k.ingresos / 1e6) + " billones", d: "de pesos que entraron al Tesoro y a la seguridad social" },
+    ]);
+    if (G.mensual) lineas($("c-gasto-mes"), {
+      titulo: "Gasto e ingresos del Estado nacional, mes a mes", desc: `Billones de pesos de ${fmtP(G.mensual.pesos_de)} (descontada la inflación). Solo meses completos.`,
+      p: G.mensual.p, series: ser(G.mensual), rango, cero: true, fmt: (v) => "$ " + num(v, 1) + " billones", fmtEje: (v) => num(v, 0),
+      nota: "Gasto: lo devengado, es decir, cuando nace la obligación de pagar (se haya pagado o no). Junio y diciembre suben por el aguinaldo. Un salto aislado de los ingresos suele ser una transferencia de utilidades del Banco Central.",
+    });
+    else sinDatos($("c-gasto-mes"), "Gasto e ingresos del Estado nacional, mes a mes");
+    const F = G.funciones || [], top = F.slice(0, 11), resto = F.slice(11);
+    const itemsF = top.map((f) => ({ etiqueta: f.n, valor: f.pct, extra: ["Monto", billones(f.v, 2)] }));
+    if (resto.length) itemsF.push({ etiqueta: `Otras ${resto.length} funciones`, valor: resto.reduce((a, f) => a + (f.pct || 0), 0), extra: ["Monto", billones(resto.reduce((a, f) => a + (f.v || 0), 0), 2)] });
+    barras($("c-gasto-funcion"), {
+      titulo: `¿En qué gasta el Estado nacional? · ${G.anio}`, desc: "Porcentaje del gasto del año que va a cada función.",
+      serie: "Parte del gasto", items: itemsF, fmt: pct,
+    });
+    const conCambio = top.filter((f) => f.real_ia != null).sort((a, b) => b.real_ia - a.real_ia);
+    if (conCambio.length) barras($("c-gasto-cambio"), {
+      titulo: `Qué subió y qué bajó frente a ${G.anio - 1}`, desc: `Variación % del gasto de ${k.meses}, descontada la inflación. Las ${conCambio.length} funciones más grandes.`,
+      serie: "Variación real", items: conCambio.map((f) => ({ etiqueta: f.n, valor: f.real_ia, extra: ["Parte del gasto", pct(f.pct)] })),
+      fmt: (v) => signo(v) + " %",
+    });
+    else sinDatos($("c-gasto-cambio"), `Qué subió y qué bajó frente a ${G.anio - 1}`);
+    barras($("c-ingresos-origen"), {
+      titulo: `¿De dónde sale la plata? · ${G.anio}`, desc: "Porcentaje de los ingresos del año que aporta cada fuente.",
+      serie: "Parte de los ingresos", items: (G.recursos || []).map((r) => ({ etiqueta: r.n, valor: r.pct, extra: ["Monto", billones(r.v, 2)] })), fmt: pct,
+      nota: "Son los ingresos de la Administración Nacional, después de repartir a las provincias su parte de los impuestos (coparticipación).",
+    });
+    const dibujarMapa = () => mapaProvincias($("c-gasto-mapa"), {
+      titulo: `Gasto nacional por habitante, por provincia · ${G.anio}`,
+      desc: "Pesos gastados por el Estado nacional en cada provincia en lo que va del año, divididos por su población.",
+      serie: "Por habitante", geo: DATA.mapa, fmt: (v) => "$ " + num(v / 1e6, 2) + " M",
+      columnasCSV: ["total_millones_de_pesos", "poblacion"],
+      items: (G.provincias || []).map((pv) => ({
+        id: pv.id, etiqueta: pv.n, corta: pv.id === 2 ? "Ciudad de Buenos Aires" : pv.id === 94 ? "Tierra del Fuego" : pv.n, valor: pv.pc,
+        extra: [["Total", billones(pv.v, 2)], ["Población", pv.hab != null ? Math.round(pv.hab).toLocaleString("es-AR") : "—"]],
+        csv: [pv.v, pv.hab != null ? Math.round(pv.hab) : null],
+      })),
+      nota: `Incluye el ${num(G.ubicado_pct, 0)} % del gasto, que es lo que Hacienda puede ubicar en una provincia (jubilaciones, sueldos, obras, transferencias). El resto, como los intereses de la deuda, no tiene ubicación. La Ciudad de Buenos Aires figura alta porque ahí tienen su sede los ministerios y organismos nacionales. Población: proyecciones del INDEC. No se dibujan la Antártida ni las islas Georgias y Sandwich del Sur por una cuestión de escala.`,
+    });
+    dibujarMapa();
+    if (!DATA.mapa) cargarMapa().then(() => { if (estado.tab === "cuentas") dibujarMapa(); }).catch(() => {});
+    $("gasto-nota").textContent = `Fuente: Presupuesto Abierto (Ministerio de Economía, Secretaría de Hacienda), con datos al ${diaLargo(G.actualizado)}. Cubre la Administración Nacional: ministerios, organismos descentralizados y seguridad social; no incluye provincias, municipios ni empresas públicas.`
+      + (G.anios?.length > 1 ? ` Historia guardada: ${G.anios[0]} a ${G.anios[G.anios.length - 1]}.` : "")
+      + (G.atrasada ? " Atención: Hacienda no actualiza estos datos hace más de 12 días." : "");
   }
 
   function atrasoTexto(bloques) {
@@ -793,6 +943,7 @@
       ["INDEC · API", C.servicios_ok, C.servicios_total],
       X && ["datos.gob.ar y planillas", X.series_ok, X.series_total],
       B && ["BCRA", B.series_ok, B.series_total],
+      C.presupuesto && ["Presupuesto Abierto", C.presupuesto.ok && !C.presupuesto.atrasada ? 1 : 0, 1],
     ].filter(Boolean);
     $("fuentes-resumen").innerHTML = fuentes.map(([n, ok, t]) =>
       `<div class="fuente ${ok === t ? "todo-ok" : "con-fallas"}"><span>${esc(n)}</span><b>${esc(ok)}/${esc(t)}</b><small>${ok === t ? "al día" : "con fallas"}</small></div>`).join("");
@@ -815,7 +966,16 @@
           <td>${estadoCelda(x)}</td>
           <td>${x.fuente === "planilla INDEC"
             ? `<a href="https://www.indec.gob.ar/ftp/cuadros/economia/${encodeURIComponent(x.id)}" rel="noopener noreferrer">Planilla</a>`
+            : String(x.fuente || "").startsWith("BA Data")
+            ? '<a href="https://data.buenosaires.gob.ar/dataset/alquileres" rel="noopener noreferrer">BA Data</a>'
             : `<a href="https://apis.datos.gob.ar/series/api/series/?ids=${encodeURIComponent(x.id)}&amp;format=csv" rel="noopener noreferrer">CSV</a>`}</td></tr>`).join("") + "</tbody>";
+    }
+    const PA = C.presupuesto, cajaPA = $("cat-presupuesto");
+    if (cajaPA) cajaPA.hidden = !PA;
+    if (PA && cajaPA) {
+      $("cat-presupuesto-lead").textContent = `Gasto e ingresos de la Administración Nacional, mes a mes, de ${PA.anios?.[0] ?? "—"} a ${PA.anios?.[PA.anios.length - 1] ?? "—"}`
+        + ` (${(PA.filas_gasto || 0).toLocaleString("es-AR")} filas de gasto y ${(PA.filas_recursos || 0).toLocaleString("es-AR")} de ingresos).`
+        + ` Último dato de Hacienda: ${PA.actualizado ? diaLargo(PA.actualizado) : "—"}. La historia se completa hacia atrás de a un año por día.`;
     }
     if (B) {
       $("cat-bcra-lead").textContent = `${B.series_ok} de ${B.series_total} variables actualizadas${B.atrasadas ? ` · ${B.atrasadas} sin dato nuevo hace varios días` : ""}. Se filtran y bajan desde el Explorador.`;
@@ -856,9 +1016,9 @@
     const panel = $(tab);
     panel.setAttribute("aria-busy", "true");
     try {
-      // Datos obligatorios del panel; "mas" es opcional: si falla, se muestra lo demás
+      // Datos obligatorios del panel; los opcionales, si fallan, no impiden mostrar lo demás
       const req = NECESITA[tab];
-      await Promise.all(req.map((n) => (n === "mas" ? cargar(n).catch(() => null) : cargar(n))));
+      await Promise.all(req.map((n) => (OPCIONALES.has(n) ? cargar(n).catch(() => null) : cargar(n))));
     } catch (e) {
       if (yo === turno) avisar(panel, `No se pudieron cargar los datos (${e.message}). Revisá la conexión y recargá la página.`);
       panel.removeAttribute("aria-busy");

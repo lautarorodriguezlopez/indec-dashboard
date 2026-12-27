@@ -596,3 +596,28 @@ footer { font-size: 13px; }
 @media (forced-colors: active) {
   .card, .kpi, .dest, .sem, .fuente, .ir { background-image: none; }
 }
+
+/* ================================================================ mapa por provincia */
+.viz-root { --q0: #16304d; --q1: #1d4a7e; --q2: #2a68b3; --q3: #4a93ea; --q4: #9cc7f7; }
+:root[data-theme="light"] .viz-root { --q0: #d3e4f7; --q1: #a4c8ee; --q2: #6aa5e3; --q3: #2f7bd0; --q4: #17508f; }
+.q0 { fill: var(--q0); } .q1 { fill: var(--q1); } .q2 { fill: var(--q2); } .q3 { fill: var(--q3); } .q4 { fill: var(--q4); }
+.mapa-prov { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 8px 30px; align-items: start; margin-top: 10px; }
+.mapa-svg { position: sticky; top: 70px; }
+.mapa-arg { display: block; width: 100%; height: auto; max-height: 560px; }
+.mapa-arg .prov { stroke: var(--surface-1); stroke-width: 1.2; stroke-linejoin: round; cursor: pointer; transition: opacity .12s; }
+.mapa-arg .prov.sin { fill: var(--surface-3); }
+.mapa-arg .prov.punto { stroke-width: 1.6; }
+.mapa-arg:has(.activa) .prov:not(.activa) { opacity: .45; }
+.mapa-arg .prov.activa { stroke: var(--text-primary); stroke-width: 1.6; }
+.mapa-rank .fila-prov.activa .lbl, .mapa-rank .fila-prov.activa .val { fill: var(--text-primary); font-weight: 600; }
+.mapa-rank .fila-prov { cursor: pointer; }
+.mapa-ley { display: flex; align-items: center; justify-content: center; gap: 3px; margin-top: 8px; font: 11px var(--mono); color: var(--text-muted); }
+.mapa-ley i { width: 26px; height: 9px; display: block; }
+.mapa-ley i.q0 { background: var(--q0); } .mapa-ley i.q1 { background: var(--q1); } .mapa-ley i.q2 { background: var(--q2); }
+.mapa-ley i.q3 { background: var(--q3); } .mapa-ley i.q4 { background: var(--q4); }
+.mapa-ley span { padding: 0 5px; }
+@media (max-width: 620px) {
+  .mapa-prov { grid-template-columns: 1fr; }
+  .mapa-svg { position: static; max-width: 230px; margin: 0 auto; }
+}
+@media print { .mapa-svg { position: static; } }

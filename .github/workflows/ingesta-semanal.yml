@@ -92,6 +92,15 @@ jobs:
         if: always()
         run: python ingesta/planillas.py
 
+      - name: Bajar otras fuentes oficiales (alquileres de la Ciudad de Buenos Aires, BA Data)
+        if: always()
+        run: python ingesta/otras.py
+
+      - name: Bajar el gasto y los ingresos del Estado nacional (Presupuesto Abierto)
+        if: always()
+        timeout-minutes: 25
+        run: python ingesta/presupuesto.py
+
       - name: Guardar los datos en el release "datos"
         if: always() && hashFiles('data/parquet/estado.json') != ''
         run: |
